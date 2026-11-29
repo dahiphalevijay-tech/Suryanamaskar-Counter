@@ -182,6 +182,11 @@
     <div id="healthBox" hidden>
       <label class="row"><span data-t="healthRow">Save to Health Connect</span><input type="checkbox" id="health"></label>
       <p class="note" data-t="healthNote">Each practice (time, rounds, calories) shows in Google Fit and other health apps. The app only writes, never reads.</p>
+      <div id="healthHelp" hidden>
+        <p class="note" data-t="healthHelp">Health Connect did not show its permission screen. Open it, go to App permissions → Suryanamaskar, and allow both. Then come back here.</p>
+        <button id="healthOpen" class="wide-btn" data-t="healthOpen">Open Health Connect</button>
+        <p class="note" id="healthInfo"></p>
+      </div>
     </div>
     <button id="saveBtn" class="wide-btn" data-t="saveBtn">Save progress to a file</button>
     <button id="restoreBtn" class="wide-btn" data-t="restoreBtn">Restore progress from a file</button>

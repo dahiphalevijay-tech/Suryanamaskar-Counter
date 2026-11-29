@@ -49,6 +49,10 @@ object HealthStore {
     @JvmStatic
     fun allGranted(granted: Set<String>): Boolean = granted.containsAll(PERMISSIONS)
 
+    /** Health Connect's own settings screen, where the person can allow the app by hand. */
+    @JvmStatic
+    fun settingsIntent(): Intent = Intent(HealthConnectClient.getHealthConnectSettingsAction())
+
     /** Calls back with true when both write permissions are granted. */
     @JvmStatic
     fun checkGranted(context: Context, done: (Boolean) -> Unit) {

@@ -1205,10 +1205,17 @@ function toHealth(sn) {
   const end = Date.now(), start = Math.min(sn.t, end - (sn.ms || 0));
   try { b.healthSave(start, end, sn.kcal || 0, `${t('appName')} · ${sn.n}`); } catch { /* Health Connect is optional */ }
 }
-window.onHealth = (granted) => {
+// granted: allowed or not; info: what happened, shown small when it failed so a screenshot tells why
+let healthWaiting = false;
+window.onHealth = (granted, info) => {
   store.set('health', !!granted);
   $('health').checked = !!granted;
+  if (granted) { healthWaiting = false; $('healthHelp').hidden = true; return; }
+  if (info) { healthWaiting = true; $('healthHelp').hidden = false; $('healthInfo').textContent = info; }
 };
+$('healthOpen').addEventListener('click', () => { const b = hcBridge(); if (b && b.healthOpen) b.healthOpen(); });
+// back from Health Connect's settings: if the person allowed it there, tick the box
+window.addEventListener('focus', () => { const b = hcBridge(); if (healthWaiting && b && b.healthCheck) b.healthCheck(); });
 $('health').addEventListener('change', () => {
   const b = hcBridge();
   if (!$('health').checked) { store.set('health', false); return; }

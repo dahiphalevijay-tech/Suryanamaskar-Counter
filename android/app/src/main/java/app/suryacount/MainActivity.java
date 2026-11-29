@@ -196,12 +196,15 @@ public class MainActivity extends Activity {
             pendingFiles = null;
         } else if (requestCode == REQ_HEALTH) {
             boolean ok;
+            String info;
             try {
-                ok = HealthStore.allGranted(HealthStore.permissionContract().parseResult(resultCode, data));
-            } catch (RuntimeException e) { ok = false; }
-            final boolean granted = ok;
-            if (granted) healthResult(true);
-            else HealthStore.checkGranted(this, g -> { healthResult(g); return kotlin.Unit.INSTANCE; });
+                java.util.Set<String> got = HealthStore.permissionContract().parseResult(resultCode, data);
+                ok = HealthStore.allGranted(got);
+                info = "result " + resultCode + ", granted " + got.size() + " after " + (System.currentTimeMillis() - healthAskedAt) + " ms";
+            } catch (RuntimeException e) { ok = false; info = e.getClass().getSimpleName() + ": " + e.getMessage(); }
+            final String why = info;
+            if (ok) healthResult(true, why);
+            else HealthStore.checkGranted(this, g -> { healthResult(g, why); return kotlin.Unit.INSTANCE; });
         } else if (requestCode == REQ_SAVE) {
             String text = pendingSave;
             pendingSave = null;
@@ -270,8 +273,14 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void healthResult(boolean granted) {
-        runOnUiThread(() -> { if (web != null) web.evaluateJavascript("window.onHealth && window.onHealth(" + granted + ")", null); });
+    private long healthAskedAt = 0;
+
+    private void healthResult(boolean granted) { healthResult(granted, ""); }
+
+    /** Tells the web app whether saving is allowed; info says what happened, shown when it failed. */
+    private void healthResult(boolean granted, String info) {
+        String safe = org.json.JSONObject.quote(info == null ? "" : info);
+        runOnUiThread(() -> { if (web != null) web.evaluateJavascript("window.onHealth && window.onHealth(" + granted + ", " + safe + ")", null); });
     }
 
     /** Called from the web app to speak the count aloud. */
@@ -298,13 +307,30 @@ public class MainActivity extends Activity {
                     HealthStore.checkGranted(MainActivity.this, g -> {
                         if (g) healthResult(true);
                         else runOnUiThread(() -> {
-                            try { startActivityForResult(HealthStore.permissionIntent(MainActivity.this), REQ_HEALTH); }
-                            catch (RuntimeException e) { healthResult(false); }
+                            try {
+                                healthAskedAt = System.currentTimeMillis();
+                                startActivityForResult(HealthStore.permissionIntent(MainActivity.this), REQ_HEALTH);
+                            } catch (RuntimeException e) { healthResult(false, e.getClass().getSimpleName() + ": " + e.getMessage()); }
                         });
                         return kotlin.Unit.INSTANCE;
                     });
-                } catch (RuntimeException e) { healthResult(false); }
+                } catch (RuntimeException e) { healthResult(false, e.getClass().getSimpleName() + ": " + e.getMessage()); }
             });
+        }
+
+        /** Opens Health Connect's settings, to allow the app there by hand. */
+        @JavascriptInterface
+        public void healthOpen() {
+            runOnUiThread(() -> {
+                try { startActivity(HealthStore.settingsIntent()); }
+                catch (RuntimeException e) { healthResult(false, "open: " + e.getClass().getSimpleName()); }
+            });
+        }
+
+        /** Checks again whether the permissions are granted (after coming back from Health Connect). */
+        @JavascriptInterface
+        public void healthCheck() {
+            HealthStore.checkGranted(MainActivity.this, g -> { if (g) healthResult(true); return kotlin.Unit.INSTANCE; });
         }
 
         /** Writes one finished practice to Health Connect. */
