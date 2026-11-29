@@ -19,7 +19,7 @@ const $ = (id) => document.getElementById(id);
 // Family members on one phone: each person has their own progress, weight, plan and practice choices.
 // The first person keeps the plain keys (so nothing moves for existing users); others get "p<id>." in front.
 const PER_PERSON = new Set(['days', 'sessions', 'plan', 'draft', 'weight', 'height', 'lastBackup', 'backupSnooze',
-  'milestones', 'target', 'sets', 'setRounds', 'setRest']);
+  'milestones', 'health', 'target', 'sets', 'setRounds', 'setRest']);
 const raw = {
   get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } },
@@ -644,6 +644,7 @@ function stop(spoken = false) {
     const kcal = kcalFor(Number($('weight').value), sess.ms + sess.rejMs, sess.rounds + sess.rej);
     saved = { ...sess, n: sessionCount, kcal: Math.round(kcal * 10) / 10, tip: $('formTips').checked ? coach.mostCommon() : null };
     saveSession(saved);
+    toHealth(saved);
     const ms = newMilestones();
     if (ms.length) saved.milestone = ms[ms.length - 1];   // the biggest one reached today is celebrated
   }
@@ -1186,6 +1187,35 @@ $('weight').addEventListener('change', renderProgress);
 $('kAdd').addEventListener('click', () => openSettings('weight'));
 
 $('kInfo').addEventListener('click', () => { $('kNote').hidden = !$('kNote').hidden; });
+
+// ---------- Health Connect ----------
+// Optional, per person (so one person's practice does not land in another's Google Fit): each finished
+// practice is written to Health Connect on the phone. The app asks only to write, never to read.
+const hcBridge = () => (window.AndroidBridge && typeof window.AndroidBridge.healthStatus === 'function' ? window.AndroidBridge : null);
+function initHealth() {
+  const b = hcBridge();
+  let st = 'none';
+  try { st = b ? b.healthStatus() : 'none'; } catch { st = 'none'; }
+  $('healthBox').hidden = st === 'none';
+  $('health').checked = st === 'available' && store.get('health', false);
+}
+function toHealth(sn) {
+  const b = hcBridge();
+  if (!b || !store.get('health', false) || !sn.n) return;
+  const end = Date.now(), start = Math.min(sn.t, end - (sn.ms || 0));
+  try { b.healthSave(start, end, sn.kcal || 0, `${t('appName')} · ${sn.n}`); } catch { /* Health Connect is optional */ }
+}
+window.onHealth = (granted) => {
+  store.set('health', !!granted);
+  $('health').checked = !!granted;
+};
+$('health').addEventListener('change', () => {
+  const b = hcBridge();
+  if (!$('health').checked) { store.set('health', false); return; }
+  $('health').checked = false;           // ticked once Health Connect says yes
+  if (b) b.healthAsk();
+});
+initHealth();
 
 // ---------- family members ----------
 const MAX_PEOPLE = 4;

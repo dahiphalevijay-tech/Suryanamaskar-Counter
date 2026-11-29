@@ -43,7 +43,7 @@ public class MainActivity extends Activity {
     private FrameLayout root;
     private android.webkit.ValueCallback<Uri[]> pendingFiles;
     private String pendingSave;
-    private static final int REQ_OPEN = 11, REQ_SAVE = 12;
+    private static final int REQ_OPEN = 11, REQ_SAVE = 12, REQ_HEALTH = 13;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -194,6 +194,14 @@ public class MainActivity extends Activity {
         if (requestCode == REQ_OPEN) {
             if (pendingFiles != null) pendingFiles.onReceiveValue(uri == null ? null : new Uri[]{uri});
             pendingFiles = null;
+        } else if (requestCode == REQ_HEALTH) {
+            boolean ok;
+            try {
+                ok = HealthStore.allGranted(HealthStore.permissionContract().parseResult(resultCode, data));
+            } catch (RuntimeException e) { ok = false; }
+            final boolean granted = ok;
+            if (granted) healthResult(true);
+            else HealthStore.checkGranted(this, g -> { healthResult(g); return kotlin.Unit.INSTANCE; });
         } else if (requestCode == REQ_SAVE) {
             String text = pendingSave;
             pendingSave = null;
@@ -262,8 +270,50 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void healthResult(boolean granted) {
+        runOnUiThread(() -> { if (web != null) web.evaluateJavascript("window.onHealth && window.onHealth(" + granted + ")", null); });
+    }
+
     /** Called from the web app to speak the count aloud. */
     private class Bridge {
+        /** Health Connect on this phone: "available", "update" (needs installing or updating) or "none". */
+        @JavascriptInterface
+        public String healthStatus() {
+            try { return HealthStore.status(MainActivity.this); } catch (RuntimeException e) { return "none"; }
+        }
+
+        /** Asks for the two write permissions (or opens the Play Store to install Health Connect). */
+        @JavascriptInterface
+        public void healthAsk() {
+            runOnUiThread(() -> {
+                try {
+                    if ("update".equals(HealthStore.status(MainActivity.this))) {
+                        Intent store = new Intent(Intent.ACTION_VIEW,
+                                Uri.parse("market://details?id=com.google.android.apps.healthdata&url=healthconnect%3A%2F%2Fonboarding"));
+                        store.setPackage("com.android.vending");
+                        startActivity(store);
+                        healthResult(false);
+                        return;
+                    }
+                    HealthStore.checkGranted(MainActivity.this, g -> {
+                        if (g) healthResult(true);
+                        else runOnUiThread(() -> {
+                            try { startActivityForResult(HealthStore.permissionIntent(MainActivity.this), REQ_HEALTH); }
+                            catch (RuntimeException e) { healthResult(false); }
+                        });
+                        return kotlin.Unit.INSTANCE;
+                    });
+                } catch (RuntimeException e) { healthResult(false); }
+            });
+        }
+
+        /** Writes one finished practice to Health Connect. */
+        @JavascriptInterface
+        public void healthSave(double startMs, double endMs, double kcal, String title) {
+            HealthStore.save(MainActivity.this, (long) startMs, (long) endMs, kcal, title == null ? "Suryanamaskar" : title,
+                    ok -> kotlin.Unit.INSTANCE);
+        }
+
         /** Matches the area behind the status bar to the app's light or dark appearance. */
         @JavascriptInterface
         public void setDark(final boolean dark) {

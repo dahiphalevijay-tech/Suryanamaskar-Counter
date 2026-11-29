@@ -179,6 +179,10 @@
       <select id="theme"><option value="system" data-t="themeSystem">Follow phone</option><option value="light" data-t="themeLight">Light</option><option value="dark" data-t="themeDark">Dark</option></select></label>
     </details>
     <details class="group" id="grp-gData"><summary><span data-t="gData"></span></summary>
+    <div id="healthBox" hidden>
+      <label class="row"><span data-t="healthRow">Save to Health Connect</span><input type="checkbox" id="health"></label>
+      <p class="note" data-t="healthNote">Each practice (time, rounds, calories) shows in Google Fit and other health apps. The app only writes, never reads.</p>
+    </div>
     <button id="saveBtn" class="wide-btn" data-t="saveBtn">Save progress to a file</button>
     <button id="restoreBtn" class="wide-btn" data-t="restoreBtn">Restore progress from a file</button>
     <input type="file" id="restoreFile" accept="application/json,.json" hidden>
