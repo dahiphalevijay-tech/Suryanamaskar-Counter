@@ -51,7 +51,10 @@ object HealthStore {
 
     /** Health Connect's own settings screen, where the person can allow the app by hand. */
     @JvmStatic
-    fun settingsIntent(): Intent = Intent(HealthConnectClient.getHealthConnectSettingsAction())
+    fun settingsIntent(): Intent = Intent(
+        if (android.os.Build.VERSION.SDK_INT >= 34) "android.health.connect.action.HEALTH_HOME_SETTINGS"
+        else "androidx.health.ACTION_HEALTH_CONNECT_SETTINGS"
+    )
 
     /** Calls back with true when both write permissions are granted. */
     @JvmStatic
