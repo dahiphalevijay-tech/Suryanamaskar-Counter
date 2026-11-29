@@ -594,6 +594,7 @@ async function start() {
   $('count').textContent = '0';
   $('idle').hidden = true; $('live').hidden = false;
   running = true;
+  $('gear').hidden = true;            // settings cannot open during practice, so the icon goes away
   requestAnimationFrame(loop);
 }
 function resetStart() { $('start').disabled = false; $('start').textContent = t('start'); }
@@ -629,6 +630,7 @@ function stop(spoken = false) {
   if (!running) return;
   const endedByPlan = finishAt > 0;
   running = false;
+  $('gear').hidden = false;
   awayAt = 0;
   store.set('draft', null);           // saved properly below
   if (stream) { stream.getTracks().forEach((x) => x.stop()); stream = null; }
@@ -787,11 +789,48 @@ function showSetLabel() {
   if (sets) $('setLabel').textContent = t('setOf').replace('{k}', setsDone() + 1).replace('{n}', sets.ends.length);
 }
 // Rest between sets: the camera stays on, nothing is counted, and the practice does not finish by itself.
-// Pranayama in the rest, after Patanjali: breathe in (puraka) 4 s, hold (kumbhaka) 4 s, breathe out
-// (rechaka) 6 s. "Gentle" leaves out the hold. A new breath only starts if it ends before the
-// ten-second call; until then, and after, the person just sits.
-const BREATH = { guided: [['in', 4000], ['hold', 4000], ['out', 6000]], gentle: [['in', 4000], ['out', 6000]] };
+// Breathing in the rest. "Calm": in 3 s, out 4 s, to bring the breath down after a set.
+// A new breath only starts if it ends before the ten-second call; until then, and after, the person just sits.
+const BREATH = { calm: [['in', 3000], ['out', 4000]] };
+// "Bhastrika": rounds of 15 quick bellows breaths, about one a second, following the circle and a soft
+// tick, with normal breathing between rounds. At most two rounds, and only those that end before the call.
+const BH_BREATHS = 15, BH_BEAT = 1000, BH_ROUND = BH_BREATHS * BH_BEAT, BH_GAP = 10000;
+let tickCtx = null;
+function tick() {
+  try {
+    tickCtx ||= new AudioContext();
+    const o = tickCtx.createOscillator(), g = tickCtx.createGain(), t0 = tickCtx.currentTime;
+    o.frequency.value = 880; g.gain.setValueAtTime(0.12, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.08);
+    o.connect(g).connect(tickCtx.destination); o.start(t0); o.stop(t0 + 0.09);
+  } catch { /* no sound: the circle still shows the beat */ }
+}
+function bhastrikaFrame(now) {
+  if (now < sets.breathFrom) return;
+  const at = now - sets.breathFrom, r = Math.floor(at / (BH_ROUND + BH_GAP)), inRound = at - r * (BH_ROUND + BH_GAP);
+  const fits = r < 2 && sets.breathFrom + r * (BH_ROUND + BH_GAP) + BH_ROUND <= sets.restUntil - 11000;
+  if (fits && inRound < BH_ROUND) {
+    const beat = Math.floor(inRound / BH_BEAT), x = (inRound % BH_BEAT) / BH_BEAT;
+    $('restCircle').style.transform = `scale(${(0.62 + 0.38 * Math.sin(Math.PI * x)).toFixed(3)})`;
+    const key = `bh${r}:${beat}`;
+    if (key !== sets.phase) {
+      if (beat === 0) say(t('bhBegin'), true);
+      $('restBreath').textContent = `${t('bhastrika')} · ${beat + 1}/${BH_BREATHS}`;
+      sets.phase = key; tick();
+    }
+    return;
+  }
+  $('restCircle').style.transform = 'scale(0.62)';
+  // between rounds and after the last one: breathe normally (said once after each round)
+  const key = `bhn${r}`;
+  if (key !== sets.phase) {
+    const afterRound = sets.phase.startsWith('bh') && !sets.phase.startsWith('bhn');
+    if (afterRound) say(t('bhNormal'), true);
+    sets.phase = key;
+    $('restBreath').textContent = t(afterRound || r > 0 ? 'bhNormal' : 'restSit');
+  }
+}
 function breatheFrame(now) {
+  if (sets.style === 'bhastrika') { bhastrikaFrame(now); return; }
   const plan = BREATH[sets.style];
   if (!plan || now < sets.breathFrom) return;
   const cycle = plan.reduce((a, p) => a + p[1], 0);
@@ -1130,6 +1169,8 @@ for (const [id, def] of CHECKS) {
   $(id).checked = store.get(id, def);
   $(id).addEventListener('change', () => store.set(id, $(id).checked));
 }
+// the old slow choices ("in · hold · out", "in · out") are now the shorter calm breathing
+if (['guided', 'gentle'].includes(store.get('restStyle', ''))) store.set('restStyle', 'calm');
 for (const id of SELECTS) {
   $(id).value = store.get(id, $(id).value);
   $(id).addEventListener('change', () => store.set(id, $(id).value));
