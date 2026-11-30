@@ -37,7 +37,8 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = '17' }
-    androidResources { noCompress += ['task']   // the models barely compress; the wasm engine shrinks from 14.6 to about 4 MB }
+    // the models barely compress; the wasm engine shrinks from 14.6 to about 4 MB, so only the models stay uncompressed
+    androidResources { noCompress += ['task'] }
 }
 
 dependencies {
