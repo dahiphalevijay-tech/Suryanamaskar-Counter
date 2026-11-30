@@ -39,7 +39,10 @@
         <label class="row" id="setRoundsRow"><span data-t="setRounds">Rounds in each set</span>
           <select id="setRounds"><option>3</option><option selected>5</option><option>6</option><option>10</option><option>12</option></select></label>
         <label class="row"><span data-t="setRest">Rest between sets</span>
-          <select id="setRest"><option value="30">30</option><option value="60" selected>60</option><option value="90">90</option><option value="120">120</option></select></label>
+          <select id="setRest"><option value="30">30</option><option value="60" selected>60</option><option value="90">90</option><option value="120">120</option><option value="own">…</option></select></label>
+        <div class="row" id="restOwnRow" hidden><span data-t="restOwn">Your rest, in seconds</span>
+          <span><input type="number" id="restOwn" min="10" max="600" step="5" inputmode="numeric"> <button id="restOwnOk" data-t="ok">OK</button></span></div>
+        <p class="note" id="restShort" hidden data-t="restShort"></p>
       </div>
       <button id="start" class="primary" data-t="start">Start practice</button>
       <ol class="tips">

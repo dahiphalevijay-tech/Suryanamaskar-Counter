@@ -48,7 +48,7 @@ function applyLang() {
   $('play').textContent = t(playing ? 'pause' : 'play');
   showPose(Math.round(animPos) % 12);
   markSuggested();
-  document.querySelectorAll('#setRest option').forEach((o) => { o.textContent = `${o.value} ${t('secShort')}`; });
+  renderRestOptions();
   renderPeople();
   renderProgress();
   renderProfile();
@@ -1167,6 +1167,55 @@ setInterval(() => { if (dayKey() !== shownDay) refreshScreens(); }, 30000);
 $('lang').value = lang;
 $('lang').addEventListener('change', () => { lang = $('lang').value; store.set('lang', lang); applyLang(); syncReminder(); });
 const CHECKS = [['optNumbers', false], ['mantra', false], ['autoFinish', true], ['formTips', true]];
+// Rest between sets: quick choices (60 s recommended) plus "Your own…", any time from 10 s to 10 minutes.
+// A chosen own time is kept as an extra choice in the list.
+const REST_FIXED = ['30', '60', '90', '120'];
+function restOption(v) {
+  const sel = $('setRest');
+  [...sel.options].filter((o) => o.dataset.own).forEach((o) => o.remove());
+  if (v && !REST_FIXED.includes(String(v)) && v !== 'own') {
+    const o = new Option('', String(v)); o.dataset.own = '1';
+    sel.insertBefore(o, sel.querySelector('option[value="own"]'));
+  }
+  renderRestOptions();
+}
+function renderRestOptions() {
+  for (const o of $('setRest').options) {
+    if (o.value === 'own') o.textContent = t('restOwnPick');
+    else o.textContent = `${o.value} ${t('secShort')}${o.value === '60' ? ` (${t('recommended')})` : ''}`;
+  }
+}
+// breathing guidance in the rest needs 45 s or more: say so instead of leaving it out silently
+function showRestShort() {
+  const short = Number($('setRest').value) < 45 && $('restStyle').value !== 'free' && !!Number($('sets').value);
+  $('restShort').hidden = !short;
+}
+restOption(store.get('setRest', '60'));
+let restBefore = $('setRest').value;
+$('setRest').addEventListener('focus', () => { restBefore = $('setRest').value; });
+$('setRest').addEventListener('change', () => {
+  if ($('setRest').value === 'own') {
+    $('restOwnRow').hidden = false;
+    $('restOwn').value = REST_FIXED.includes(restBefore) ? '' : restBefore;
+    $('setRest').value = restBefore;     // stays on the old time until a new one is given
+    $('restOwn').focus();
+    return;
+  }
+  restBefore = $('setRest').value;
+  $('restOwnRow').hidden = true;
+  showRestShort();
+});
+$('restOwnOk').addEventListener('click', () => {
+  const v = Math.round(Number($('restOwn').value) / 5) * 5;
+  if (!(v >= 10 && v <= 600)) { $('restOwn').focus(); return; }
+  restOption(v);
+  $('setRest').value = String(v); restBefore = String(v);
+  store.set('setRest', String(v));
+  $('restOwnRow').hidden = true;
+  showRestShort();
+});
+$('restStyle').addEventListener('change', showRestShort);
+$('sets').addEventListener('change', showRestShort);
 const SELECTS = ['facing', 'target', 'strictness', 'weight', 'height', 'theme', 'voiceMode', 'voiceWho', 'restStyle', 'mantraWhen', 'sets', 'setRounds', 'setRest'];
 for (const [id, def] of CHECKS) {
   $(id).checked = store.get(id, def);
@@ -1179,6 +1228,7 @@ for (const id of SELECTS) {
   $(id).addEventListener('change', () => store.set(id, $(id).value));
 }
 $('lens').addEventListener('change', () => store.set('lens', $('lens').value));
+showRestShort();
 const showMantraWhen = () => { $('mantraWhenRow').hidden = !$('mantra').checked; };
 $('mantra').addEventListener('change', showMantraWhen); showMantraWhen();
 $('voiceWho').addEventListener('change', () => sayNow(t('begin'), true));
@@ -1365,6 +1415,7 @@ function applySettings(set) {
   for (const [id] of CHECKS) {
     if (typeof set[id] === 'boolean' && $(id).checked !== set[id]) { $(id).checked = set[id]; $(id).dispatchEvent(new Event('change')); }
   }
+  if (/^\d+$/.test(set.setRest || '') && Number(set.setRest) >= 10 && Number(set.setRest) <= 600) restOption(set.setRest);
   for (const id of [...SELECTS, ...OTHER_SETTINGS]) {
     const el = $(id), v = set[id];
     if (typeof v !== 'string' || el.value === v || id === 'weight' || id === 'height') continue;
