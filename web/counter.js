@@ -17,6 +17,10 @@ export const DEFAULTS = {
   minRepMs: 2500,   // one suryanamaskar cannot be faster than this
   calibMs: 1000,    // stand still this long to calibrate
   minBody: 0.25,    // body must fill this fraction of the frame height
+  maxBody: 0.62,    // ... and not more than this (shoulders to feet), or the floor poses leave the picture
+  backRoom: 1.1,    // free space behind the person, in body lengths, for the legs in plank and lunge
+  frontRoom: 0.3,   // ... and in front, for the head and hands
+  placeMs: 12000,   // placement advice is given this long at most; after that counting starts anyway
   lostMs: 1500,
   smoothMs: 110,    // time constant for steadying the measurements (same feel on fast and slow phones)
   mode: 'standard',   // 'easy' | 'standard' | 'strict'
@@ -100,6 +104,7 @@ export class RepCounter {
     this.calibStart = null;
     this.calibSamples = [];
     this.stanceBuf = [];
+    this.placeSince = null;
     this.widthAvg = 0;
     this.condSince = { up: null, floor: null };
     this.leftUpAt = null;
@@ -112,6 +117,31 @@ export class RepCounter {
     this.ankleX = null;
     this.facing = 0;
     this._newRound(0);
+  }
+
+  // Where the person stands in a landscape picture, before counting starts: 'far' (come closer), 'near'
+  // (move away from the phone), 'fwd' (a step forward: no room behind for the legs in plank) or 'bwd'
+  // (a step back: no room in front). null = a good place. Portrait pictures are not checked.
+  _place(landmarks, s, feetY, aspect) {
+    const o = this.o;
+    const body = feetY - s.shY;
+    if (body < o.minBody) return 'far';
+    const nose = landmarks[0];
+    if (body > o.maxBody || (nose && nose.visibility >= VIS && nose.y < 0.03) || feetY > 0.985) return 'near';
+    if (aspect < 1.2 || !nose || nose.visibility < VIS) return null;
+    // which way the person faces (+1: right in the picture): nose, hands in prayer pose and toes all point ahead
+    let lean = nose.x - s.shX;
+    for (const [a, b] of [[15, 11], [16, 12], [31, 29], [32, 30]]) {
+      const p = landmarks[a], q = landmarks[b];
+      if (p && q && p.visibility >= VIS && q.visibility >= VIS) lean += p.x - q.x;
+    }
+    if (Math.abs(lean) < 0.01) return null;
+    const dir = Math.sign(lean);
+    const x = s.hipX * aspect, w = aspect;          // in units of the picture height, like body
+    const behind = dir > 0 ? x : w - x, front = w - behind;
+    if (behind >= o.backRoom * body && front >= o.frontRoom * body) return null;
+    if (behind + front < (o.backRoom + o.frontRoom) * body) return 'near';   // not enough room either way
+    return behind < o.backRoom * body ? 'fwd' : 'bwd';
   }
 
   // Tracks whether the person is upright (shoulders over hips over feet) and has kept still for calibMs.
@@ -253,7 +283,13 @@ export class RepCounter {
     const stance = feetY === null ? null : this._stance(landmarks, s, feetY, t, aspect);
     if (!this.calibrated) {
       if (!stance) return this._out('stand', true);
-      if (!stance.held) return this._out(stance.far ? 'far' : (stance.upright ? 'calibrating' : 'stand'), true);
+      // placement advice while the person stands upright; given for placeMs at most, so counting can never be blocked
+      const place = stance.far ? 'far' : stance.upright ? this._place(landmarks, s, feetY, aspect) : null;
+      if (place) {
+        if (this.placeSince === null) this.placeSince = t;
+        if (place === 'far' || t - this.placeSince < o.placeMs) { this.stanceBuf = []; return this._out(place, true); }
+      }
+      if (!stance.held) return this._out(stance.upright ? 'calibrating' : 'stand', true);
       this._calibrate(stance, t);
       return this._out('calibrating', true);
     }

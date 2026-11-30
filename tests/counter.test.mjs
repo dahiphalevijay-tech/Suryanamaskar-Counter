@@ -141,7 +141,7 @@ test('ignores impossible measurements when someone walks up to the camera', () =
   }
 });
 test('recalibrates when the person calibrated close to the phone and then stepped back', () => {
-  const c = new RepCounter();
+  const c = new RepCounter({ placeMs: 0 });   // placement advice off: this checks recalibration only
   const near = (lm) => lm.map((p) => ({ ...p, x: 0.5 + (p.x - 0.5) * 1.4, y: 0.97 + (p.y - 0.88) * 1.4 }));
   let t = 0;
   for (let i = 0; i < 30; i++, t += DT) c.update(near(toLandmarks(POSES[0], 0.01, rnd)), t, 2);
@@ -279,4 +279,18 @@ test('says why a round was not counted: which poses were not seen', () => {
   assert.ok(rejects.length >= 1);
   assert.ok(rejects[0].why === 'missed' || rejects[0].why === 'broken');
   if (rejects[0].why === 'missed') assert.ok([6, 7, 8].every((x) => rejects[0].missing.includes(x)));
+});
+
+test('placement advice before counting: closer, away, a step forward, then counting starts anyway', () => {
+  const stage = (map, n = 20) => { const c = new RepCounter(); let o, t = 0; for (let i = 0; i < n; i++, t += DT) o = c.update(map(toLandmarks(POSES[0])), t, 16 / 9); return { o, c }; };
+  const near = (lm) => lm.map((p) => ({ ...p, y: 0.97 + (p.y - 0.88) * 1.4 }));
+  assert.equal(stage(near).o.stage, 'near');
+  // facing right (nose ahead of the shoulders) at the far left of the picture: no room behind for the legs
+  const left = (lm) => lm.map((p) => ({ ...p, x: p.x - 0.42 }));
+  const facing = stage(left).o;
+  console.log('    facing-left-edge stage:', facing.stage);
+  assert.ok(['fwd', 'bwd'].includes(facing.stage));
+  // the advice stops after placeMs, so a person who cannot move is still counted
+  const { c } = stage(near, Math.ceil(14000 / DT));
+  assert.equal(c.calibrated, true);
 });

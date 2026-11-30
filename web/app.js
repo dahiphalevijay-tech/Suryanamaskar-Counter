@@ -463,7 +463,7 @@ function rejectText(r) {
   const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} ${t('and')} ${names[names.length - 1]}` : names[0];
   return t('whyMissed').replace('{list}', list);
 }
-const STAGE_VOICE = { far: 'vFar', stand: 'vStand', turn: 'vTurn', lost: 'vLost' };
+const STAGE_VOICE = { far: 'vFar', near: 'vNear', fwd: 'vFwd', bwd: 'vBwd', stand: 'vStand', turn: 'vTurn', lost: 'vLost' };
 const voiceState = { stage: '', stageAt: 0, target: 0, importantAt: 0, calibSeq: 0 };
 
 function showError(msg) { const e = $('error'); e.textContent = msg; e.hidden = !msg; }
@@ -988,7 +988,7 @@ function loop(now) {
   } else {
     $('guidePanel').hidden = true;
     // only setup messages are shown here; while the person is walking to or from the phone the last one stays
-    const setup = ['far', 'stand', 'calibrating', 'turn', 'lost'].includes(out.stage);
+    const setup = ['far', 'near', 'fwd', 'bwd', 'stand', 'calibrating', 'turn', 'lost'].includes(out.stage);
     $('view').parentElement.classList.toggle('seen', out.stage === 'calibrating');
     if (setup && (now > noticeUntil || out.stage === 'turn')) $('hint').textContent = t(out.stage);
     else if (!out.calibrated && now > noticeUntil) $('hint').textContent = t('stand');
