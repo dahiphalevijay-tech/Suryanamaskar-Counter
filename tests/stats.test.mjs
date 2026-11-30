@@ -58,3 +58,17 @@ test('empty period', () => {
   assert.equal(e.usualHour, null);
 });
 console.log('all stats tests passed');
+
+import { mergeProgress } from '../web/stats.js';
+test('restore keeps the phone\'s own sessions whole and cleans only the file\'s', () => {
+  const phone = { days: { '2026-11-30': 24 }, sessions: [{ t: 1, n: 24, ms: 1000, totalMs: 9000, tip: 'plankSag', rounds: 24 }] };
+  const file = { app: 'suryanamaskar', days: { '2026-11-29': 12, '2026-11-30': 10 },
+    sessions: [{ t: 2, n: 12, ms: 500, totalMs: 4000, rounds: 12, evil: '<script>' }, { t: 1, n: 99 }] };
+  const m = mergeProgress(phone, file);
+  assert.equal(m.days['2026-11-30'], 24);        // higher count kept
+  assert.equal(m.days['2026-11-29'], 12);
+  const s1 = m.sessions.find((s) => s.t === 1), s2 = m.sessions.find((s) => s.t === 2);
+  assert.equal(s1.n, 24); assert.equal(s1.totalMs, 9000); assert.equal(s1.tip, 'plankSag');   // phone wins, untouched
+  assert.equal(s2.totalMs, 4000); assert.equal(s2.evil, undefined);                           // file cleaned
+  assert.equal(mergeProgress(phone, { app: 'other', days: {} }), null);
+});

@@ -51,6 +51,7 @@ public class MainActivity extends Activity {
         // the volume buttons change the app's voice (media volume), not the ringer, even between words
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (webViewTooOld()) { showUpdateWebView(); return; }
 
         web = new WebView(this);
         web.setBackgroundColor(Color.parseColor("#FFF8EE"));
@@ -88,6 +89,19 @@ public class MainActivity extends Activity {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 return loader.shouldInterceptRequest(request.getUrl());
+            }
+
+            /** The page's process died (low memory, a graphics driver fault): start the screen again
+             *  instead of letting the whole app close. The rounds so far come back from the draft. */
+            @Override
+            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                if (view == web) {
+                    root.removeView(web);
+                    web.destroy();
+                    web = null;
+                    recreate();
+                }
+                return true;
             }
 
             /** The app never browses: an email link opens the phone's mail app, anything else is refused. */
@@ -142,8 +156,41 @@ public class MainActivity extends Activity {
             if (ttsReady) { tts.setSpeechRate(0.9f); tts.setPitch(0.95f); }
         });
 
-        if (savedInstanceState == null) web.loadUrl(START_URL);
-        else web.restoreState(savedInstanceState);
+        // nothing saved (or the page crashed and left no state): load the app fresh
+        if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) web.loadUrl(START_URL);
+    }
+
+    /** The pose engine needs Chrome/WebView 91 or newer (WebAssembly SIMD, ES modules). */
+    private boolean webViewTooOld() {
+        try {
+            android.content.pm.PackageInfo p = androidx.webkit.WebViewCompat.getCurrentWebViewPackage(this);
+            if (p == null || p.versionName == null) return false;
+            int major = Integer.parseInt(p.versionName.split("\\.")[0]);
+            return major < 91;
+        } catch (RuntimeException e) { return false; }
+    }
+
+    /** A plain screen instead of a blank page on phones whose Android System WebView is too old. */
+    private void showUpdateWebView() {
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int) (28 * getResources().getDisplayMetrics().density);
+        box.setPadding(pad, pad * 2, pad, pad);
+        box.setBackgroundColor(Color.parseColor("#FFF8EE"));
+        android.widget.TextView text = new android.widget.TextView(this);
+        text.setTextSize(19);
+        text.setTextColor(Color.parseColor("#3A1E0A"));
+        text.setText(getString(R.string.update_webview));
+        android.widget.Button go = new android.widget.Button(this);
+        go.setText(getString(R.string.update_webview_button));
+        go.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.webview")));
+            } catch (RuntimeException e) { /* no Play Store */ }
+        });
+        box.addView(text);
+        box.addView(go);
+        setContentView(box);
     }
 
     private void handleCameraRequest(PermissionRequest request) {
@@ -155,6 +202,7 @@ public class MainActivity extends Activity {
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             request.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
         } else {
+            if (pendingRequest != null) pendingRequest.deny();     // an older request is answered first
             pendingRequest = request;
             requestPermissions(new String[]{Manifest.permission.CAMERA}, 1);
         }
@@ -163,13 +211,23 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+        // notifications refused: the web page turns the reminder switch off and says why
+        if (requestCode == 2 && !granted) callPage("window.onNotifyDenied && window.onNotifyDenied()");
         if (requestCode != 1 || pendingRequest == null) return;
-        if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+        if (granted) {
             pendingRequest.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
         } else {
             pendingRequest.deny();
+            // "don't ask again": Android no longer shows the question, so the page offers the app's settings
+            if (!shouldShowRequestPermissionRationale(Manifest.permission.CAMERA))
+                callPage("window.onCameraBlocked && window.onCameraBlocked()");
         }
         pendingRequest = null;
+    }
+
+    private void callPage(String js) {
+        runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); });
     }
 
     private void sendBack() {
@@ -218,7 +276,7 @@ public class MainActivity extends Activity {
             } catch (IOException | RuntimeException e) {
                 android.util.Log.e("SuryaSave", "save failed", e);
             }
-            web.evaluateJavascript("window.onFileSaved && window.onFileSaved(" + ok + ")", null);
+            if (web != null) web.evaluateJavascript("window.onFileSaved && window.onFileSaved(" + ok + ")", null);
         }
     }
 
@@ -239,13 +297,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
-        web.saveState(outState);
+        if (web != null) web.saveState(outState);
     }
 
     @Override
     protected void onDestroy() {
         if (tts != null) tts.shutdown();
-        web.destroy();
+        if (web != null) { web.destroy(); web = null; }   // late callbacks then find no page
         super.onDestroy();
     }
 
@@ -265,6 +323,7 @@ public class MainActivity extends Activity {
             if (p.endsWith(".js") || p.endsWith(".mjs")) return "text/javascript";
             if (p.endsWith(".css")) return "text/css";
             if (p.endsWith(".wasm")) return "application/wasm";
+            if (p.endsWith(".ogg")) return "audio/ogg";
             if (p.endsWith(".json")) return "application/json";
             if (p.endsWith(".svg")) return "image/svg+xml";
             if (p.endsWith(".png")) return "image/png";
@@ -316,6 +375,45 @@ public class MainActivity extends Activity {
                     });
                 } catch (RuntimeException e) { healthResult(false, e.getClass().getSimpleName() + ": " + e.getMessage()); }
             });
+        }
+
+        /** Keeps a safety copy of everything the web app stores, in the app's private files. */
+        @JavascriptInterface
+        public void backupWrite(String json) {
+            if (json == null || json.length() > 20_000_000) return;
+            java.io.File dir = getFilesDir();
+            java.io.File tmp = new java.io.File(dir, "progress-mirror.tmp"), out = new java.io.File(dir, "progress-mirror.json");
+            try (java.io.FileOutputStream f = new java.io.FileOutputStream(tmp)) {
+                f.write(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                f.getFD().sync();
+            } catch (IOException e) { return; }
+            if (!tmp.renameTo(out)) tmp.delete();
+        }
+
+        /** Opens this app's page in the phone's settings (to allow the camera after "don't ask again"). */
+        @JavascriptInterface
+        public void openAppSettings() {
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", getPackageName(), null)));
+                } catch (RuntimeException e) { /* nothing to open */ }
+            });
+        }
+
+        /** The safety copy, or "" if there is none. */
+        @JavascriptInterface
+        public String backupRead() {
+            java.io.File in = new java.io.File(getFilesDir(), "progress-mirror.json");
+            if (!in.isFile() || in.length() > 20_000_000) return "";
+            try {
+                byte[] b = new byte[(int) in.length()];
+                try (java.io.FileInputStream f = new java.io.FileInputStream(in)) {
+                    int off = 0, n;
+                    while (off < b.length && (n = f.read(b, off, b.length - off)) > 0) off += n;
+                }
+                return new String(b, java.nio.charset.StandardCharsets.UTF_8);
+            } catch (IOException e) { return ""; }
         }
 
         /** Opens Health Connect's settings, to allow the app there by hand. */
@@ -387,7 +485,7 @@ public class MainActivity extends Activity {
                     startActivityForResult(make, REQ_SAVE);
                 } catch (RuntimeException e) {
                     pendingSave = null;
-                    web.evaluateJavascript("window.onFileSaved && window.onFileSaved(false)", null);
+                    if (web != null) web.evaluateJavascript("window.onFileSaved && window.onFileSaved(false)", null);
                 }
             });
         }

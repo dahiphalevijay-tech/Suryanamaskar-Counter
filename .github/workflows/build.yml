@@ -26,7 +26,12 @@ jobs:
         with:
           node-version: 22
       - name: Run counting tests
-        run: node tests/counter.test.mjs && node tests/stats.test.mjs && node tests/person.test.mjs && node tests/plan.test.mjs && node tests/speech.test.mjs && node tests/form.test.mjs
+        run: node tests/counter.test.mjs && node tests/stats.test.mjs && node tests/person.test.mjs && node tests/plan.test.mjs && node tests/speech.test.mjs && node tests/form.test.mjs && node tests/i18n.test.mjs
+      # the whole app in Chrome with a scripted person: start, 2 sets, rest, finish, save, restore
+      - name: Practice test in a browser
+        run: |
+          npm install --prefix tests/e2e --no-audit --no-fund
+          node tests/e2e/practice.mjs web "$(command -v google-chrome || command -v chromium)"
       - name: Fetch the pose detector
         run: |
           set -euo pipefail
@@ -35,7 +40,9 @@ jobs:
           npm pack "@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}"
           tar xzf mediapipe-tasks-vision-*.tgz
           cp package/vision_bundle.mjs ../web/vendor/tasks-vision/vision_bundle.js
-          cp -r package/wasm ../web/vendor/tasks-vision/wasm
+          # only the plain (non-module) engine is loaded by forVisionTasks; the module copy (14.6 MB) is not needed
+          mkdir -p ../web/vendor/tasks-vision/wasm
+          cp package/wasm/vision_wasm_internal.js package/wasm/vision_wasm_internal.wasm ../web/vendor/tasks-vision/wasm/
           for m in lite full; do
             curl --fail --location --silent --show-error -o ../web/vendor/pose_landmarker_$m.task "$MODEL_BASE/pose_landmarker_$m/float16/latest/pose_landmarker_$m.task"
             test "$(stat -c %s ../web/vendor/pose_landmarker_$m.task)" -gt 1000000

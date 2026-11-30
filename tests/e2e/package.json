@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "description": "End-to-end practice test (installed only in CI)",
+  "type": "module",
+  "dependencies": { "puppeteer-core": "25.16.0" }
+}

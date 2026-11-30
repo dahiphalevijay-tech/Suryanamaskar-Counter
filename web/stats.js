@@ -87,6 +87,8 @@ export function cleanSession(s) {
   if (!s || typeof s !== 'object' || !Number.isFinite(s.t) || !Number.isFinite(s.n)) return null;
   const out = { t: s.t, n: Math.floor(num(s.n, 100000)), ms: num(s.ms, 864e5), restMs: num(s.restMs, 864e5), rejMs: num(s.rejMs, 864e5),
     rounds: Math.floor(num(s.rounds, 100000)), rej: Math.floor(num(s.rej, 100000)), kcal: num(s.kcal, 100000), mantra: s.mantra === true };
+  if (Number.isFinite(s.totalMs)) out.totalMs = num(s.totalMs, 864e5);
+  if (Number.isFinite(s.dayStart)) out.dayStart = Math.floor(num(s.dayStart, 100000));
   if (Array.isArray(s.steps) && s.steps.length === 12) out.steps = s.steps.map((v) => Math.floor(num(v, 100000)));
   return out;
 }
@@ -97,11 +99,13 @@ export function mergeProgress(current, incoming) {
   for (const [k, v] of Object.entries(incoming.days)) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(k) && Number.isFinite(v) && v >= 0) days[k] = Math.max(days[k] || 0, Math.floor(v));
   }
+  // only the file's sessions are cleaned; the phone's own sessions are kept whole and win on the same time
   const byTime = new Map();
-  for (const s of [...(current.sessions || []), ...(Array.isArray(incoming.sessions) ? incoming.sessions : [])]) {
+  for (const s of Array.isArray(incoming.sessions) ? incoming.sessions : []) {
     const c = cleanSession(s);
     if (c) byTime.set(c.t, c);
   }
+  for (const s of current.sessions || []) if (s && Number.isFinite(s.t)) byTime.set(s.t, s);
   return { days, sessions: [...byTime.values()].sort((a, b) => a.t - b.t).slice(-3000) };
 }
 

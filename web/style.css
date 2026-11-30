@@ -166,3 +166,5 @@ h2.with-info { display:flex; align-items:center; gap:6px; }
 #settings details.group[open] { padding-bottom:12px; }
 #settings details.group .row:last-of-type { border-bottom:0; }
 .insights .missed { color:var(--danger); }
+.banner { background: var(--card); border-left: 4px solid var(--sun); padding: 10px 12px; border-radius: 10px; margin: 0 0 10px; font-size: 15px; }
+.banner.warn { border-left-color: var(--danger); }

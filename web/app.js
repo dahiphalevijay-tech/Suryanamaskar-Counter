@@ -16,15 +16,56 @@ import { startPlan, evaluatePlan, todayPlan, splitSets, suggestPlan } from './pl
 const FEEDBACK_EMAIL = '';
 
 const $ = (id) => document.getElementById(id);
+// write text only when it changed: the practice loop runs 15 times a second and each write costs a relayout
+// "7 of 30" — Marathi and Hindi put the total first: "३० पैकी ७", "30 में से 7"
+const ofN = (a, b) => t('aOfB').replace('{a}', a).replace('{b}', b);
+const put = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 // Family members on one phone: each person has their own progress, weight, plan and practice choices.
 // The first person keeps the plain keys (so nothing moves for existing users); others get "p<id>." in front.
 const PER_PERSON = new Set(['days', 'sessions', 'plan', 'draft', 'weight', 'height', 'lastBackup', 'backupSnooze',
   'milestones', 'health', 'target', 'sets', 'setRounds', 'setRest']);
+// Saved data is never thrown away: a value that cannot be read is copied aside before anything else is
+// written in its place, and a full storage is reported instead of failing silently.
 const raw = {
-  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } },
-  del(k) { try { localStorage.removeItem(k); } catch { /* storage unavailable */ } },
+  get(k, d) {
+    let v = null;
+    try { v = localStorage.getItem(k); } catch { return d; }
+    if (v === null) return d;
+    try { return JSON.parse(v); } catch {
+      try { localStorage.setItem(`unreadable.${k}.${Date.now()}`, v); localStorage.removeItem(k); } catch { /* keep as is */ }
+      return d;
+    }
+  },
+  set(k, v) {
+    try { localStorage.setItem(k, JSON.stringify(v)); mirrorSoon(); return true; } catch { storageFull(); return false; }
+  },
+  del(k) { try { localStorage.removeItem(k); mirrorSoon(); } catch { /* storage unavailable */ } },
 };
+function storageFull() { const el = document.getElementById('storageWarn'); if (el) el.hidden = false; }
+// A copy of everything the app keeps is also written by the Android app to its own private file, a few
+// seconds after any change, so progress survives if the WebView's data is ever cleared.
+let mirrorTimer = 0;
+function mirrorSoon() {
+  if (!window.AndroidBridge || typeof window.AndroidBridge.backupWrite !== 'function') return;
+  clearTimeout(mirrorTimer);
+  mirrorTimer = setTimeout(() => {
+    try {
+      const all = {};
+      for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); all[k] = localStorage.getItem(k); }
+      window.AndroidBridge.backupWrite(JSON.stringify({ app: 'suryanamaskar-mirror', v: 1, saved: Date.now(), all }));
+    } catch { /* the copy is a safety net only */ }
+  }, 3000);
+}
+// Empty storage at start (data cleared, or a fresh install over a kept copy): bring everything back.
+(function restoreMirror() {
+  try {
+    if (localStorage.length || !window.AndroidBridge || typeof window.AndroidBridge.backupRead !== 'function') return;
+    const m = JSON.parse(window.AndroidBridge.backupRead() || 'null');
+    if (!m || m.app !== 'suryanamaskar-mirror' || !m.all || typeof m.all !== 'object') return;
+    for (const [k, v] of Object.entries(m.all)) if (typeof v === 'string') localStorage.setItem(k, v);
+    sessionStorage.setItem('mirrorRestored', '1');
+  } catch { /* start fresh */ }
+})();
 let people = raw.get('people', null);
 if (!Array.isArray(people) || !people.length) people = [{ id: 0, name: '' }];
 let who = Number(raw.get('person', 0));
@@ -56,17 +97,18 @@ function applyLang() {
 
 // ---------- progress data ----------
 let period = 7;
-function addToday(n) {
+// A practice belongs to the day it started on, so one that runs past midnight cannot break the streak.
+function addToday(n, day = dayKey()) {
   if (!n) return;
   const days = store.get('days', {});
-  days[dayKey()] = Math.max(0, (days[dayKey()] || 0) + n);
+  days[day] = Math.max(0, (days[day] || 0) + n);
   store.set('days', days);
 }
 // While practising, the rounds so far are kept in a draft after every count, so closing the app
 // suddenly (swiped away, battery, crash) does not lose them: the next launch saves the draft.
 function saveDraft() {
   if (!sess) return;
-  store.set('draft', { day: dayKey(), n: sessionCount, sess: { ...sess } });
+  store.set('draft', { day: dayKey(new Date(sess.t)), n: sessionCount, sess: { ...sess } });
 }
 function recoverDraft() {
   const d = store.get('draft', null);
@@ -134,13 +176,13 @@ function renderProgress() {
   row(t('iTotal'), String(sum.total));
   const diff = sum.total - sum.prev;
   row(t('iVsPrev'), `${diff > 0 ? '+' : ''}${diff}`, diff > 0 ? 'up' : '');
-  row(t('iDays'), `${sum.practised} ${t('of')} ${period}`);
+  row(t('iDays'), ofN(sum.practised, period));
   if (sum.best) row(t('iBest'), `${sum.best.count} · ${fmtDay(sum.best.date)}`);
   if (sum.rounds) {
     row(t('iPace'), `${Math.round(sum.paceSec)} ${t('perRound')}`);
     if (sum.usualHour !== null) row(t('iTime'), fmtHour(sum.usualHour));
     row(t('iKcal'), sum.kcal ? `${Math.round(sum.kcal)} ${t('kcal')}` : t('addWeight'));
-    row(t('iMissed'), sum.missed ? `${poseName(sum.missed.step)} (${sum.missed.missed} ${t('of')} ${sum.missed.rounds} ${t('rounds')})` : t('iNoMiss'));
+    row(t('iMissed'), sum.missed ? `${poseName(sum.missed.step)} (${ofN(sum.missed.missed, sum.missed.rounds)} ${t('rounds')})` : t('iNoMiss'));
   } else wide(t('sinceUpdate'));
 }
 
@@ -260,6 +302,7 @@ document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click
   document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('active', x === b));
   document.querySelectorAll('.tab').forEach((s) => s.classList.toggle('active', s.id === `tab-${b.dataset.tab}`));
   if (b.dataset.tab === 'progress') renderProgress();
+  if (b.dataset.tab === 'learn') startAnim();
 }));
 
 // ---------- learn: animated guide ----------
@@ -270,15 +313,20 @@ let playing = true;
 let lastFrame = 0;
 const MOVE = 0.45;        // share of each step spent moving, the rest is holding the pose
 
+// The figure's colours come from the theme; read once and again only when the theme changes
+// (reading styles on every frame forces the browser to recalculate them).
+let figColours = null;
 function drawFigure(ctx, j, W, H) {
-  const css = getComputedStyle(document.documentElement);
-  const body = css.getPropertyValue('--sun').trim() || '#E8731A';
-  const back = css.getPropertyValue('--sun2').trim() || '#F5A623';
+  if (!figColours) {
+    const css = getComputedStyle(document.documentElement);
+    figColours = { body: css.getPropertyValue('--sun').trim() || '#E8731A', back: css.getPropertyValue('--sun2').trim() || '#F5A623', line: css.getPropertyValue('--line').trim() || '#ddd' };
+  }
+  const { body, back, line } = figColours;
   const sc = Math.min(W / 110, H / 105);
   const ox = W / 2 + 4 * sc, oy = H - 12 * sc;
   const X = (p) => ox + p[0] * sc, Y = (p) => oy + p[1] * sc;
   ctx.clearRect(0, 0, W, H);
-  ctx.strokeStyle = css.getPropertyValue('--line').trim() || '#ddd';
+  ctx.strokeStyle = line;
   ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(W * 0.06, oy + 4 * sc); ctx.lineTo(W * 0.94, oy + 4 * sc); ctx.stroke();
   const limb = (pts, w, color) => {
@@ -306,13 +354,24 @@ function showPose(i) {
   $('poseSa').textContent = info.sa;
   $('breath').textContent = t(info.breath);
 }
+// The Learn figure is drawn only while the Learn tab is on screen; elsewhere (and during practice)
+// the loop stops, so the phone does no hidden drawing work.
+let animOn = false, animDrawn = -1;
+const learnShown = () => $('tab-learn').classList.contains('active') && !running;
 function animLoop(now) {
+  if (!learnShown()) { animOn = false; return; }
   const dt = Math.min(100, now - lastFrame); lastFrame = now;
-  if (playing && $('tab-learn').classList.contains('active')) {
-    animPos = (animPos + (dt / 1600) * Number($('speed').value)) % 12;
+  if (playing) animPos = (animPos + (dt / 1600) * Number($('speed').value)) % 12;
+  if (animPos !== animDrawn) {          // paused and unchanged: nothing to draw
+    animDrawn = animPos;
+    drawFigure(actx, poseAt(animPos), anim.width, anim.height);
+    showPose(Math.floor(animPos) % 12);
   }
-  drawFigure(actx, poseAt(animPos), anim.width, anim.height);
-  showPose(Math.floor(animPos) % 12);
+  requestAnimationFrame(animLoop);
+}
+function startAnim() {
+  if (animOn || !learnShown()) return;
+  animOn = true; animDrawn = -1; lastFrame = performance.now();
   requestAnimationFrame(animLoop);
 }
 $('play').addEventListener('click', () => { playing = !playing; $('play').textContent = t(playing ? 'pause' : 'play'); });
@@ -342,6 +401,7 @@ let lastStep = 0;
 let followed = null;        // centre of the person being followed
 let followedAt = 0;
 let sessionTarget = 0;      // rounds aimed for in this practice (0 = none)
+let targetSaid = false;     // "target done" said once, even if the count passes the target
 let sets = null;            // { n, per, restMs, restUntil, said10 } when practising in sets
 let finishAt = 0;
 let nearSince = 0;
@@ -467,6 +527,18 @@ const STAGE_VOICE = { far: 'vFar', near: 'vNear', fwd: 'vFwd', bwd: 'vBwd', stan
 const voiceState = { stage: '', stageAt: 0, target: 0, importantAt: 0, calibSeq: 0 };
 
 function showError(msg) { const e = $('error'); e.textContent = msg; e.hidden = !msg; }
+// camera refused with "don't ask again": Android won't ask any more, so offer the app's settings page
+window.onCameraBlocked = () => { showError(t('camBlocked')); $('appSettingsBtn').hidden = false; };
+$('appSettingsBtn').addEventListener('click', () => {
+  $('appSettingsBtn').hidden = true; showError('');
+  try { window.AndroidBridge.openAppSettings(); } catch { /* not in the app */ }
+});
+// notifications refused: a reminder could never appear, so the switch goes off and says why
+window.onNotifyDenied = () => {
+  $('remind').checked = false; store.set('remind', false);
+  syncReminder();
+  $('remindNote').hidden = false; $('remindNote').textContent = t('notifyDenied');
+};
 
 // The "full" pose model keeps hold of a person better in head-down poses; "lite" is faster.
 // Start with full and drop to lite if this phone turns out to be too slow for it.
@@ -547,13 +619,17 @@ async function start() {
   showError('');
   $('start').disabled = true;
   $('start').textContent = t('loading');
+  // the camera opens while the model loads (both take a few seconds on a cheap phone)
+  const camOpening = openCamera();
+  camOpening.catch(() => {});        // handled below; avoids an "unhandled" warning if the model fails first
   try {
     await loadModel();
   } catch (e) {
+    camOpening.then((st) => st.getTracks().forEach((tr) => tr.stop()), () => {});
     console.error(e); showError(`${t('modelError')}\n[${e && (e.message || e)}]`); resetStart(); return;
   }
   try {
-    stream = await openCamera();
+    stream = await camOpening;
     cam.srcObject = stream;
     await cam.play();
     const facing = stream.getVideoTracks()[0].getSettings().facingMode;
@@ -583,9 +659,10 @@ async function start() {
     const left = plan ? plan.remaining : targetLeft();
     const sizes = left ? splitSets(left, nSets) : new Array(nSets).fill(Number($('setRounds').value));
     let sum = 0;
-    sets = { ends: sizes.map((n) => (sum += n)), restMs: Number($('setRest').value) * 1000, restUntil: 0, said10: false };
+    sets = { ends: sizes.map((n) => (sum += n)), restMs: Number($('setRest').value) * 1000, restUntil: 0, said10: false, next: 0 };
   }
   sessionTarget = sets ? sets.ends[sets.ends.length - 1] : plan ? plan.remaining : targetLeft();
+  targetSaid = false;
   $('restBox').hidden = true; $('hint').style.visibility = '';
   $('nameBox').hidden = true;
   showSetLabel();
@@ -635,7 +712,7 @@ function stop(spoken = false) {
   store.set('draft', null);           // saved properly below
   if (stream) { stream.getTracks().forEach((x) => x.stop()); stream = null; }
   if (wakeLock) { try { wakeLock.release(); } catch { /* ignore */ } wakeLock = null; }
-  addToday(sessionCount);
+  addToday(sessionCount, sess ? dayKey(new Date(sess.t)) : dayKey());
   // a session that stayed on the full model at a good speed clears the slow-phone mark
   if (modelKind === 'full' && inferN > 200) store.set('slowPhone', 0);
   let saved = null;
@@ -802,6 +879,7 @@ let tickCtx = null;
 function tick() {
   try {
     tickCtx ||= new AudioContext();
+    if (tickCtx.state === 'suspended') tickCtx.resume();
     const o = tickCtx.createOscillator(), g = tickCtx.createGain(), t0 = tickCtx.currentTime;
     o.frequency.value = 880; g.gain.setValueAtTime(0.12, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.08);
     o.connect(g).connect(tickCtx.destination); o.start(t0); o.stop(t0 + 0.09);
@@ -877,6 +955,7 @@ function restTick(now) {
   }
   if (sess) sess.restMs += Math.max(0, now - sets.restStart);
   sets.restUntil = 0; sets.said10 = false; sets.phase = '';
+  if (tickCtx && tickCtx.state === 'running') tickCtx.suspend().catch(() => {});   // let the audio output sleep again
   $('restBox').hidden = true; $('hint').style.visibility = '';
   counter.recalibrate();                  // "Begin" is spoken once the person is standing still again
   Object.assign(voiceState, { stage: 'stand', stageAt: now, target: 0 });
@@ -979,21 +1058,22 @@ function loop(now) {
     const name = lang === 'en' ? info.en : info.dev;
     const phase = (now % 1700) / 1700;
     drawFigure(gctx, lerpPose(POSES[out.step - 1], POSES[target - 1], phase / 0.55), guide.width, guide.height);
-    $('guidePanel').hidden = false;
-    $('guideStep').textContent = `${target} / 12`;
-    $('guideName').textContent = name;
-    $('guideBreath').textContent = t(info.breath);
+    if ($('guidePanel').hidden) $('guidePanel').hidden = false;
+    put($('guideStep'), `${target} / 12`);
+    put($('guideName'), name);
+    put($('guideBreath'), t(info.breath));
     const dir = (mirror ? -1 : 1) * (out.facing || 1);
-    guide.style.transform = dir < 0 ? 'scaleX(-1)' : '';
-    if (now > noticeUntil) $('hint').textContent = `${target}. ${name} · ${t(info.breath)}`;
-    [...dots.children].forEach((d) => { const n = Number(d.dataset.step); d.className = out.seen[n] ? 'on' : (n === target ? 'next' : ''); });
+    const flip = dir < 0 ? 'scaleX(-1)' : '';
+    if (guide.style.transform !== flip) guide.style.transform = flip;
+    if (now > noticeUntil) put($('hint'), `${target}. ${name} · ${t(info.breath)}`);
+    [...dots.children].forEach((d) => { const n = Number(d.dataset.step); const c = out.seen[n] ? 'on' : (n === target ? 'next' : ''); if (d.className !== c) d.className = c; });
   } else {
-    $('guidePanel').hidden = true;
+    if (!$('guidePanel').hidden) $('guidePanel').hidden = true;
     // only setup messages are shown here; while the person is walking to or from the phone the last one stays
     const setup = ['far', 'near', 'fwd', 'bwd', 'stand', 'calibrating', 'turn', 'lost'].includes(out.stage);
     $('view').parentElement.classList.toggle('seen', out.stage === 'calibrating');
-    if (setup && (now > noticeUntil || out.stage === 'turn')) $('hint').textContent = t(out.stage);
-    else if (!out.calibrated && now > noticeUntil) $('hint').textContent = t('stand');
+    if (setup && (now > noticeUntil || out.stage === 'turn')) put($('hint'), t(out.stage));
+    else if (!out.calibrated && now > noticeUntil) put($('hint'), t('stand'));
     if (out.stage === 'turn') [...dots.children].forEach((d) => { d.className = ''; });
   }
   if (out.rejected) {
@@ -1071,8 +1151,11 @@ function loop(now) {
       if (missed) say(missedLine(STR, lang, POSE_INFO[missed - 1]), false);
     }
     if (navigator.vibrate) navigator.vibrate(60);
-    if (sets && sets.ends.includes(sessionCount)) {
-      const k = sets.ends.indexOf(sessionCount) + 1;
+    // a set ends when the count reaches OR passes its end (a manual +1 can step over the exact number)
+    if (sets && sets.next < sets.ends.length && sessionCount >= sets.ends[sets.next]) {
+      while (sets.next < sets.ends.length - 1 && sessionCount >= sets.ends[sets.next + 1]) sets.next += 1;
+      const k = sets.next + 1;
+      sets.next = k;
       if (k >= sets.ends.length) {
         // last set: no next step is announced; the count is heard, then the practice finishes
         finishAt = now + 1800;
@@ -1093,7 +1176,7 @@ function loop(now) {
         $('restTime').textContent = sets.restMs / 1000;
         $('restBox').hidden = false; $('guidePanel').hidden = true; $('hint').style.visibility = 'hidden';
       }
-    } else if (sessionTarget && sessionCount === sessionTarget) { noticeUntil = now + 4000; $('hint').textContent = t('done'); say(t('done'), false); }
+    } else if (sessionTarget && sessionCount >= sessionTarget && !targetSaid) { targetSaid = true; noticeUntil = now + 4000; $('hint').textContent = t('done'); say(t('done'), false); }
     else if ($('mantra').checked) chantName(sessionCount);
     // a form tip comes after the count and the mantra, at most one a round
     if (tipQueued) { say(t(`ft_${tipQueued}`), false); tipQueued = ''; }
@@ -1118,11 +1201,16 @@ async function comeBack() {
   resuming = true;
   // time to get back on the mat before "walked away" can finish the practice
   lastSeenAt = lastActiveAt = now; graceUntil = now + 30000;
+  // the app can be paused again while the camera reopens: then this stream must not stay on
+  const stillHere = () => running && !awayAt;
   try {
-    stream = await openCamera();
+    const st = await openCamera();
+    if (!stillHere()) { st.getTracks().forEach((tr) => tr.stop()); resuming = false; return; }
+    stream = st;
     cam.srcObject = stream;
     await cam.play();
-  } catch (e) { console.error(e); resuming = false; stop(false); return; }
+  } catch (e) { console.error(e); resuming = false; if (stillHere()) stop(false); return; }
+  if (!stillHere()) { resuming = false; return; }       // goAway() already released the camera
   try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch { /* optional */ }
   lastSeenAt = lastActiveAt = performance.now();
   resuming = false;
@@ -1447,9 +1535,28 @@ $('saveBtn').addEventListener('click', () => {
 $('restoreBtn').addEventListener('click', () => { $('restoreFile').value = ''; $('restoreFile').click(); });
 $('restoreFile').addEventListener('change', async () => {
   const file = $('restoreFile').files[0];
+  $('restoreFile').value = '';
   if (!file) return;
   let data = null;
-  try { data = JSON.parse(await file.text()); } catch { /* not a progress file */ }
+  if (file.size <= 5e6) { try { data = JSON.parse(await file.text()); } catch { /* not a progress file */ } }
+  // a file saved for another family member is only mixed in after a second tap
+  const from = data && typeof data.person === 'string' ? data.person : '';
+  if (from && from !== personName(who) && pendingRestore !== data) {
+    pendingRestore = data;
+    fileMsg(t('restoreOther').replace('{from}', from).replace('{to}', personName(who)));
+    $('restoreAnyway').hidden = false;
+    return;
+  }
+  restoreData(data);
+});
+let pendingRestore = null;
+$('restoreAnyway').addEventListener('click', () => {
+  $('restoreAnyway').hidden = true;
+  const data = pendingRestore; pendingRestore = null;
+  if (data) restoreData(data);
+});
+function restoreData(data) {
+  $('restoreAnyway').hidden = true;
   const merged = mergeProgress({ days: store.get('days', {}), sessions: store.get('sessions', []) }, data);
   if (!merged) { fileMsg(t('badFile')); return; }
   store.set('days', merged.days);
@@ -1470,7 +1577,7 @@ $('restoreFile').addEventListener('change', async () => {
   newMilestones();
   renderProgress(); renderProfile(); renderLastSummary(); syncReminder();
   fileMsg(t('restored').replace('{n}', Object.values(merged.days).filter((n) => n > 0).length));
-});
+}
 
 // ---------- feedback by email ----------
 $('feedbackBtn').hidden = !FEEDBACK_EMAIL;
@@ -1484,6 +1591,7 @@ $('height').addEventListener('input', renderProfile);
 
 // appearance: follow the phone, or force light / dark
 function applyTheme() {
+  figColours = null; animDrawn = -1;
   const v = $('theme').value;
   if (v === 'system') document.documentElement.removeAttribute('data-theme');
   else document.documentElement.setAttribute('data-theme', v);
@@ -1625,6 +1733,8 @@ $('howTo').addEventListener('click', openIntro);
 
 recoverDraft();
 newMilestones();
+if (sessionStorage.getItem('mirrorRestored')) { sessionStorage.removeItem('mirrorRestored'); $('mirrorMsg').hidden = false; }
+$('mirrorMsg').addEventListener('click', () => { $('mirrorMsg').hidden = true; });
 renderBackupCard();
 applyTheme();
 applyLang();
@@ -1633,4 +1743,4 @@ if (raw.get('askWeight', false)) { raw.set('askWeight', false); openSettings('we
 else if (!store.get('introSeen', false)) openIntro();
 else if (!store.get('healthSeen', false)) openHealth();
 renderLastSummary();
-requestAnimationFrame(animLoop);
+startAnim();
