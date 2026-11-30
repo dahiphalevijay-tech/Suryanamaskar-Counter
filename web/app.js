@@ -1249,7 +1249,7 @@ function initHealth() {
   let st = 'none';
   try { st = b ? b.healthStatus() : 'none'; } catch { st = 'none'; }
   $('healthBox').hidden = st === 'none';
-  $('health').checked = st === 'available' && store.get('health', false);
+  $('hcSave').checked = st === 'available' && store.get('health', false);
 }
 function toHealth(sn) {
   const b = hcBridge();
@@ -1261,17 +1261,17 @@ function toHealth(sn) {
 let healthWaiting = false;
 window.onHealth = (granted, info) => {
   store.set('health', !!granted);
-  $('health').checked = !!granted;
+  $('hcSave').checked = !!granted;
   if (granted) { healthWaiting = false; $('healthHelp').hidden = true; return; }
   if (info) { healthWaiting = true; $('healthHelp').hidden = false; $('healthInfo').textContent = info; }
 };
 $('healthOpen').addEventListener('click', () => { const b = hcBridge(); if (b && b.healthOpen) b.healthOpen(); });
 // back from Health Connect's settings: if the person allowed it there, tick the box
 window.addEventListener('focus', () => { const b = hcBridge(); if (healthWaiting && b && b.healthCheck) b.healthCheck(); });
-$('health').addEventListener('change', () => {
+$('hcSave').addEventListener('change', () => {
   const b = hcBridge();
-  if (!$('health').checked) { store.set('health', false); return; }
-  $('health').checked = false;           // ticked once Health Connect says yes
+  if (!$('hcSave').checked) { store.set('health', false); return; }
+  $('hcSave').checked = false;           // ticked once Health Connect says yes
   if (b) b.healthAsk();
 });
 initHealth();
