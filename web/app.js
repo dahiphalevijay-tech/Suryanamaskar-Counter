@@ -642,7 +642,7 @@ function stop(spoken = false) {
   if (sess && (sessionCount > 0 || sess.rej > 0)) {
     // calories follow the effort: rounds that were not counted still burned energy
     const kcal = kcalFor(Number($('weight').value), sess.ms + sess.rejMs, sess.rounds + sess.rej);
-    saved = { ...sess, n: sessionCount, kcal: Math.round(kcal * 10) / 10, tip: $('formTips').checked ? coach.mostCommon() : null };
+    saved = { ...sess, totalMs: Date.now() - sess.t, n: sessionCount, kcal: Math.round(kcal * 10) / 10, tip: $('formTips').checked ? coach.mostCommon() : null };
     saveSession(saved);
     toHealth(saved);
     const ms = newMilestones();
@@ -670,6 +670,8 @@ function sessionStats(sn) {
   if (sn.rounds) {
     out.push({ label: t('practiceTime'), value: fmtDur(sn.ms) });
     if (sn.restMs > 1000) out.push({ label: t('rest'), value: fmtDur(sn.restMs) });
+    // start to finish, with rests and getting ready: the same time Google Fit shows
+    if (sn.totalMs > sn.ms + 30000) out.push({ label: t('totalTime'), value: fmtDur(sn.totalMs) });
     out.push({ label: t('pace'), value: `${Math.round(sn.ms / 1000 / sn.rounds)} ${t('perRound')}` });
   }
   if (sn.kcal) out.push({ label: t('iKcal'), value: `${Math.round(sn.kcal)} ${t('kcal')}` });
@@ -721,7 +723,7 @@ function buildShareCard(sn) {
   const card = $('shareCard');
   const stats = [];
   if (sn.rounds) {
-    stats.push({ label: t('duration'), value: fmtDur(sn.ms) });
+    stats.push({ label: t('practiceTime'), value: fmtDur(sn.ms) });
     stats.push({ label: t('paceLabel'), value: `${Math.round(sn.ms / 1000 / sn.rounds)} ${t('secShort')}` });
   }
   if (sn.kcal) stats.push({ label: t('iKcal'), value: `${Math.round(sn.kcal)} kcal` });
@@ -740,7 +742,7 @@ function buildDayCard() {
   const ms = mine.reduce((a, x) => a + (x.ms || 0), 0);
   const kcal = mine.reduce((a, x) => a + (x.kcal || 0), 0);
   const stats = [];
-  if (ms) stats.push({ label: t('duration'), value: fmtDur(ms) });
+  if (ms) stats.push({ label: t('practiceTime'), value: fmtDur(ms) });
   if (kcal) stats.push({ label: t('iKcal'), value: `${Math.round(kcal)} kcal` });
   const reached = store.get('milestones', []).filter((m) => m.startsWith('day'));
   const streak = currentStreak();
