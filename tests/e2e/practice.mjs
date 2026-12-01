@@ -46,7 +46,7 @@ try {
   const base = `http://localhost:${port}/`;
   await p.goto(base);
   // first run: the intro, then the health and safety notice must appear
-  await p.evaluate(() => { localStorage.clear(); localStorage.setItem('introSeen', 'true'); localStorage.setItem('sets', '"2"'); localStorage.setItem('setRounds', '"3"'); localStorage.setItem('setRest', '"10"'); });
+  await p.evaluate(() => { localStorage.clear(); localStorage.setItem('introSeen', 'true'); localStorage.setItem('sets', '"2"'); localStorage.setItem('setRounds', '"3"'); localStorage.setItem('setRest', '"10"'); localStorage.setItem('practiceLog', 'true'); });
   await p.reload();
   await p.waitForFunction(() => !document.getElementById('health').hidden, { timeout: 5000 });
   await p.click('#healthOk');
@@ -61,6 +61,16 @@ try {
   assert.equal(Object.values(stored.days).reduce((a, b) => a + b, 0), 6, 'six rounds saved for today');
   assert.equal(stored.sessions.length, 1);
   assert.ok(stored.sessions[0].totalMs > stored.sessions[0].ms, 'total time includes the rest');
+
+  // the practice log: shared from the done screen, with frames and the counted rounds
+  assert.equal(await p.evaluate(() => document.getElementById('shareLog').hidden), false, 'log button shown');
+  await p.click('#shareLog');
+  const logCall = await p.evaluate(() => window.__calls.find((c) => c[0] === 'save'));
+  const log = JSON.parse(logCall[2]);
+  assert.ok(log.frames.length > 100, 'log has frames');
+  assert.equal(log.events.filter((e) => e[1] === 'count').length, 6, 'log has 6 counts');
+  assert.ok(log.events.some((e) => e[1] === 'say'), 'log has spoken lines');
+  await p.evaluate(() => { window.__calls = window.__calls.filter((c) => c[0] !== 'save'); });
 
   // save to a file, wipe, restore it
   await p.evaluate(() => { document.getElementById('doneClose').click(); document.getElementById('saveBtn').click(); });

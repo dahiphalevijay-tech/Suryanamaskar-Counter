@@ -401,6 +401,7 @@ let lastStep = 0;
 let followed = null;        // centre of the person being followed
 let followedAt = 0;
 let sessionTarget = 0;      // rounds aimed for in this practice (0 = none)
+let plog = null, logLastAt = 0;   // practice log (testing), see logStart()
 let targetSaid = false;     // "target done" said once, even if the count passes the target
 let sets = null;            // { n, per, restMs, restUntil, said10 } when practising in sets
 let finishAt = 0;
@@ -463,6 +464,7 @@ function sayNow(parts, flush = true) {
   phoneSay(text, SPEECH_LANG[lang], flush);
 }
 function say(parts, flush = true) {
+  logEvent('say', (Array.isArray(parts) ? parts : [parts]).map((p) => (typeof p === 'object' ? p.text : String(p))).join(' / '));
   if ($('voiceMode').value === 'off') return;
   sayNow(parts, flush);
 }
@@ -491,6 +493,19 @@ function renderNames() {
 // First round: "Lunge. Breathe in", to teach the breathing.
 // After the first round only the pose names are spoken (the breathing stays on screen).
 const quickPace = () => sess && sess.rounds > 0;
+// Where the hands are, from the side: 'down' (by the hips), 'chest' (prayer), 'up' (raised), or null if unsure.
+function handsLevel(lm) {
+  if (!lm) return null;
+  const ok = (i) => lm[i] && lm[i].visibility > 0.5;
+  const ws = [15, 16].filter(ok), sh = [11, 12].filter(ok), hp = [23, 24].filter(ok);
+  if (!ws.length || !sh.length || !hp.length) return null;
+  const avg = (ids) => ids.reduce((a, i) => a + lm[i].y, 0) / ids.length;
+  const w = Math.min(...ws.map((i) => lm[i].y)), s = avg(sh), h = avg(hp), torso = h - s;
+  if (torso <= 0.02) return null;
+  if (w < s - 0.1 * torso) return 'up';
+  if (w > s + 0.7 * torso) return 'down';
+  return 'chest';
+}
 const spokenPose = (step) => poseLine(STR, lang, POSE_INFO[step - 1], quickPace());
 // Speaks the round's name and shows it on screen for a few seconds: "Round 3 · ॐ सूर्याय नमः".
 let nameTimer = 0;
@@ -642,6 +657,7 @@ async function start() {
   counter.o.mode = $('strictness').value;
   counter.reset();
   sessionCount = 0;
+  logStart();
   sess = { t: Date.now(), ms: 0, restMs: 0, rejMs: 0, rounds: 0, rej: 0, steps: new Array(12).fill(0), mantra: $('mantra').checked, mantraAll: !mantraFirst12(),
     dayStart: store.get('days', {})[dayKey()] || 0 };
   coach.reset();
@@ -794,6 +810,7 @@ function showDone(sn) {
   $('doneMilestone').hidden = !sn.milestone;
   if (sn.milestone) $('doneMilestone').textContent = `🎉 ${milestoneText(sn.milestone)}`;
   $('idle').hidden = true;
+  $('shareLog').hidden = !(plog && plog.frames.length);
   $('done').hidden = false;
 }
 function buildShareCard(sn) {
@@ -1030,6 +1047,7 @@ function loop(now) {
     }
   } catch (e) { console.error(e); }
   const out = counter.update(lm || null, now, W / H);
+  logFrame(now, lm, out, W / H);
   if (out.calibrated && lm && sess && $('formTips').checked) coach.frame(lm, out.step, W / H, counter.H);
 
   vctx.save();
@@ -1079,6 +1097,7 @@ function loop(now) {
   if (out.rejected) {
     if (sess) { sess.rej += 1; sess.rejMs += out.rejectMs || 0; }
     const why = rejectText(out.reject);
+    logEvent('missed', { why: out.reject, text: why });
     if (sess) (sess.missedRounds ||= []).push({ round: sess.rounds + sess.rej, why });
     noticeUntil = now + 4000;
     $('hint').textContent = `${t('notCountedShort')}: ${why}`;
@@ -1104,13 +1123,21 @@ function loop(now) {
     }
   } else {
     voiceState.stage = 'ok';
-    if (fullVoice() && !finishAt && out.next !== voiceState.target && !out.counted) {
-      voiceState.target = out.next;
+    // A round begins in prayer pose: someone standing with hands down (after a rest, or at the start)
+    // first hears "Prayer pose"; "Raised arms" follows once the hands come to the chest or go up.
+    let cue = out.next;
+    if (cue === 2 && !voiceState.prayerOk) {
+      if (handsLevel(lm) === 'down') cue = 1; else voiceState.prayerOk = true;
+    }
+    if (out.next !== 2) voiceState.prayerOk = false;
+    const cueKey = cue === 1 && out.next === 2 ? -1 : cue;
+    if (fullVoice() && !finishAt && cueKey !== voiceState.target && !out.counted) {
+      voiceState.target = cueKey;
       // let a count, "Begin" or mantra that was just spoken finish before naming the next pose;
       // after that, each new pose name replaces the previous one so the voice never falls behind
       const wait = voiceState.afterImportant && now - voiceState.importantAt < 4000;
       voiceState.afterImportant = false;
-      say(spokenPose(out.next), !wait);
+      say(spokenPose(cue), !wait);
     }
   }
 
@@ -1134,6 +1161,7 @@ function loop(now) {
     $('tuneBox').textContent = `${modelKind}${smallInput ? ' small' : ''} ${inferMs.toFixed(0)}ms\nstep ${out.step} ${out.front ? 'front' : 'side'}\nh ${f.h.toFixed(2)}  k ${f.k.toFixed(2)}\nraise ${f.raise.toFixed(2)}\nfeet ${f.sep.toFixed(2)}\nreach ${f.reach.toFixed(2)}`;
   } else $('tuneBox').hidden = true;
 
+  if (out.counted) logEvent('count', sessionCount + 1);
   if (out.counted) {
     if (sess && out.round) {
       sess.ms += out.round.ms;
@@ -1254,7 +1282,7 @@ setInterval(() => { if (dayKey() !== shownDay) refreshScreens(); }, 30000);
 // ---------- settings ----------
 $('lang').value = lang;
 $('lang').addEventListener('change', () => { lang = $('lang').value; store.set('lang', lang); applyLang(); syncReminder(); });
-const CHECKS = [['optNumbers', false], ['mantra', false], ['autoFinish', true], ['formTips', true]];
+const CHECKS = [['optNumbers', false], ['mantra', false], ['autoFinish', true], ['formTips', true], ['practiceLog', false]];
 // Rest between sets: quick choices (60 s recommended) plus "Your own…", any time from 10 s to 10 minutes.
 // A chosen own time is kept as an extra choice in the list.
 const REST_FIXED = ['30', '60', '90', '120'];
@@ -1327,6 +1355,45 @@ $('weight').addEventListener('change', renderProgress);
 $('kAdd').addEventListener('click', () => openSettings('weight'));
 
 $('kInfo').addEventListener('click', () => { $('kNote').hidden = !$('kNote').hidden; });
+
+// ---------- practice log (for testing) ----------
+// When switched on, the practice keeps the body points the app follows (no picture, no video), ten
+// times a second, with what was counted, missed and spoken. Shared as a file from the done screen,
+// it lets the session be replayed as a stick figure to check the counting. It is kept only until the
+// next practice and never leaves the phone unless shared.
+const LOG_POINTS = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32];
+const LOG_MAX_FRAMES = 18000;            // 30 minutes
+function logStart() {
+  plog = $('practiceLog').checked
+    ? { app: 'suryanamaskar-log', v: 1, started: new Date().toISOString(), lang, points: LOG_POINTS, settings: allSettings(), aspect: 0, frames: [], events: [] }
+    : null;
+  logLastAt = 0;
+}
+function logEvent(ev, data) { if (plog && running) plog.events.push([Math.round(performance.now()), ev, data]); }
+function logFrame(now, lm, out, aspect) {
+  if (!plog || now - logLastAt < 95 || plog.frames.length >= LOG_MAX_FRAMES) return;
+  logLastAt = now;
+  plog.aspect = Math.round(aspect * 1000) / 1000;
+  const f = [Math.round(now), out.stage, out.step, sessionCount];
+  for (const i of LOG_POINTS) {
+    const p = lm && lm[i];
+    f.push(p ? Math.round(p.x * 1000) : -1, p ? Math.round(p.y * 1000) : -1, p ? Math.round((p.visibility ?? 0) * 10) : 0);
+  }
+  plog.frames.push(f);
+}
+$('shareLog').addEventListener('click', () => {
+  if (!plog || !plog.frames.length) return;
+  const d = new Date();
+  const name = `suryanamaskar-log-${dayKey()}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}.json`;
+  const text = JSON.stringify(plog);
+  try {
+    if (window.AndroidBridge && window.AndroidBridge.saveFile) { window.AndroidBridge.saveFile(name, text); return; }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (e) { console.error(e); }
+});
 
 // ---------- Health Connect ----------
 // Optional, per person (so one person's practice does not land in another's Google Fit): each finished
