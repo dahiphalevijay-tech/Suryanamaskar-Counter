@@ -546,6 +546,12 @@ public class MainActivity extends Activity {
                     requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2);
                 }
                 ReminderReceiver.schedule(MainActivity.this);
+                // today's practice is done (or reminders are off): the reminder already shown goes away
+                String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date());
+                if (!enabled || today.equals(lastDay)) {
+                    android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+                    if (nm != null) nm.cancel(1);
+                }
             });
         }
 
