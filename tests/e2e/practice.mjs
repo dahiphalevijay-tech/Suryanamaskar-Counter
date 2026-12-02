@@ -16,11 +16,16 @@ const srv = http.createServer((q, r) => {
 }).listen(0);
 const port = srv.address().port;
 
-// the pose model is replaced by a scripted person: 2 s standing in prayer pose, then one step every 0.5 s
+// the pose model is replaced by a scripted person: 2 s standing in prayer pose, then one step every 0.5 s;
+// it stands still through each rest
 const stub = `
 import { POSES, lerpPose, toLandmarks } from '/poses.js';
 export const FilesetResolver = { forVisionTasks: async () => ({}) };
 export const PoseLandmarker = { createFromOptions: async () => ({ close() {}, detectForVideo(v, now) {
+  // like a real person: stands still in prayer pose during the rest and for 2.5 s after it, then starts a fresh round
+  const resting = !document.getElementById('restBox').hidden;
+  if (resting) window.__restEnd = now;
+  if (resting || (window.__restEnd && now - window.__restEnd < 2500)) { window.__t0 = now - 2000; }
   const t0 = (window.__t0 ??= now); const el = now - t0;
   const fix = (lm) => lm.map((p) => ({ ...p, x: 0.5 + (p.x - 0.5) * 2 * (v.videoHeight || v.height) / (v.videoWidth || v.width) }));
   if (el < 2000) return { landmarks: [fix(toLandmarks(POSES[0], 0.01))] };
