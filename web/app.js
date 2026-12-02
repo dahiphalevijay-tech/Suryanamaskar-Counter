@@ -142,6 +142,8 @@ function renderProgress() {
   $('sTotal').textContent = Object.values(days).reduce((a, b) => a + b, 0);
   $('sStreak').textContent = currentStreak();
   renderPlan(days);
+  renderCalendar(days);
+  renderMilestones(days, today);
   // calories: sessions saved before the weight was entered are worked out from the weight known now
   const w = Number($('weight').value);
   const withKcal = sessions.map((x) => (x.kcal ? x : { ...x, kcal: kcalFor(w, x.ms, x.rounds) }));
@@ -861,6 +863,90 @@ $('shareDay').addEventListener('click', () => {
   const { card, today } = buildDayCard();
   if (today) shareCard(card, t('shareText').replace('{n}', today));
 });
+
+// ---------- Progress: month of suns, streak card, milestones shelf ----------
+// Each practised day is a sun, its size by the rounds done that day (up to 12, 13–107, 108 or more).
+let calMonth = 0;    // 0 = this month, -1 = last month, …
+function renderCalendar(days) {
+  const now = new Date();
+  const first = new Date(now.getFullYear(), now.getMonth() + calMonth, 1);
+  const inMonth = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  $('calTitle').textContent = first.toLocaleDateString(SPEECH_LANG[lang], { month: 'long', year: 'numeric' });
+  const box = $('calDays');
+  box.textContent = '';
+  // weekday letters, Monday first
+  for (let i = 0; i < 7; i++) {
+    const w = document.createElement('span'); w.className = 'wd';
+    w.textContent = new Date(2024, 0, 1 + i).toLocaleDateString(SPEECH_LANG[lang], { weekday: 'narrow' });
+    box.append(w);
+  }
+  for (let i = 0; i < (first.getDay() + 6) % 7; i++) box.append(document.createElement('span'));
+  let practised = 0, upTo = inMonth;
+  for (let d = 1; d <= inMonth; d++) {
+    const date = new Date(first.getFullYear(), first.getMonth(), d);
+    const n = days[dayKey(date)] || 0;
+    const future = date > now;
+    if (calMonth === 0 && future && upTo === inMonth) upTo = d - 1;
+    if (n > 0) practised += 1;
+    const cell = document.createElement('div');
+    cell.className = `d${future ? ' future' : ''}${dayKey(date) === dayKey() ? ' today' : ''}`;
+    const sun = document.createElement('i');
+    sun.className = n >= 108 ? 's3' : n > 12 ? 's2' : n > 0 ? 's1' : 's0';
+    cell.title = String(n);
+    cell.append(sun, document.createTextNode(String(d)));
+    box.append(cell);
+  }
+  $('calSub').textContent = ofN(practised, upTo) + ' ' + t('daysWord');
+  $('calNext').disabled = calMonth >= 0;
+}
+$('calPrev').addEventListener('click', () => { calMonth -= 1; renderCalendar(store.get('days', {})); });
+$('calNext').addEventListener('click', () => { if (calMonth < 0) { calMonth += 1; renderCalendar(store.get('days', {})); } });
+
+// The streak card, every milestone (reached ones lit), and the one nearest to come with its progress.
+function renderMilestones(days, today) {
+  const streak = currentStreak(), total = Object.values(days).reduce((a, b) => a + b, 0);
+  const reached = store.get('milestones', []);
+  const box = $('badges');
+  box.textContent = '';
+  for (const [id] of MILESTONES) {
+    const n = Number(id.replace(/\D/g, ''));
+    const b = document.createElement('div');
+    b.className = `badge${reached.includes(id) ? '' : ' locked'}`;
+    const disc = document.createElement('b'); disc.textContent = n.toLocaleString('en-IN');
+    b.append(disc, document.createTextNode(milestoneLabel(id)));
+    box.append(b);
+  }
+  // the nearest milestone to come, in days at the recent pace
+  const recent = Object.entries(days).filter(([k]) => k >= dayKey(new Date(Date.now() - 13 * 864e5)));
+  const pace = Math.max(1, recent.reduce((a, [, v]) => a + v, 0) / 14);
+  let next = null;
+  for (const [id] of MILESTONES) {
+    if (reached.includes(id) || id.startsWith('day')) continue;
+    const n = Number(id.replace(/\D/g, ''));
+    const have = id.startsWith('streak') ? streak : total;
+    const daysTo = id.startsWith('streak') ? n - streak : Math.ceil((n - total) / pace);
+    if (!next || daysTo < next.daysTo) next = { id, n, have, daysTo };
+  }
+  $('nextMs').hidden = !next;
+  if (next) {
+    $('nextName').textContent = `${t('nextMs')}: ${milestoneLabel(next.id)}`;
+    $('nextNums').textContent = `${next.have.toLocaleString('en-IN')} / ${next.n.toLocaleString('en-IN')}`;
+    $('nextFill').style.width = `${Math.min(100, (next.have / next.n) * 100)}%`;
+    $('nextHow').textContent = next.id.startsWith('streak')
+      ? moreDays(next.daysTo)
+      : t('msAboutDays').replace('{n}', next.daysTo).replace('{p}', Math.round(pace));
+  }
+  // streak card
+  $('streakCard').hidden = streak < 2;
+  $('streakBig').textContent = t('streakDays').replace('{n}', streak);
+  $('streakLine').textContent = !today ? t('streakKeep')
+    : next && next.id.startsWith('streak') ? moreDays(next.daysTo) + ` · ${milestoneLabel(next.id)}` : t('streakGood');
+}
+const moreDays = (n) => (n === 1 ? t('msMoreDay') : t('msMoreDays').replace('{n}', n));
+const milestoneLabel = (id) => {
+  const n = Number(id.replace(/\D/g, '')).toLocaleString('en-IN');
+  return t(id.startsWith('streak') ? 'msLblStreak' : id.startsWith('day') ? 'msLblDay' : 'msLblTotal').replace('{n}', n);
+};
 
 // ---------- milestones ----------
 // Reached once per person and celebrated on the done screen and the share card. When the list is

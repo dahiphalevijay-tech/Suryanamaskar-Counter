@@ -112,6 +112,25 @@
       <div><b id="sStreak">0</b><span data-t="streak">day streak</span></div>
       <div><b id="sTotal">0</b><span data-t="total">total</span></div>
     </div>
+    <div class="streak-card" id="streakCard" hidden>
+      <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 4c4 7 10 10 10 18a10 10 0 0 1-20 0c0-5 3-8 5-11 1 4 3 5 5 6-1-5 0-9 0-13z" fill="#E8731A"/></svg>
+      <div><b id="streakBig"></b><span id="streakLine"></span></div>
+    </div>
+    <div class="cal-head">
+      <button class="icon-btn" id="calPrev" aria-label="Previous month"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <h2 id="calTitle"></h2>
+      <button class="icon-btn" id="calNext" aria-label="Next month"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+    <p class="cal-sub" id="calSub"></p>
+    <div class="cal" id="calDays"></div>
+    <div class="cal-key"><span><i class="s1"></i><span data-t="calKey1">up to 12</span></span><span><i class="s2"></i><span data-t="calKey2">13–107</span></span><span><i class="s3"></i>108+</span></div>
+    <h2 data-t="msTitle">Milestones</h2>
+    <div class="badges" id="badges"></div>
+    <div class="next-ms" id="nextMs" hidden>
+      <div class="next-row"><b id="nextName"></b><span id="nextNums"></span></div>
+      <div class="next-bar"><i id="nextFill"></i></div>
+      <p id="nextHow"></p>
+    </div>
     <h2 class="with-info"><span data-t="iKcal">Calories (approx.)</span><button class="info-btn" id="kInfo" data-t-label="kInfo" aria-label="About calories">ⓘ</button></h2>
     <p class="note" id="kNote" data-t="kNote" hidden></p>
     <div class="stats" id="kcalStats">

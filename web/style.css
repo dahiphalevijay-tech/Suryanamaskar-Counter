@@ -168,3 +168,36 @@ h2.with-info { display:flex; align-items:center; gap:6px; }
 .insights .missed { color:var(--danger); }
 .banner { background: var(--card); border-left: 4px solid var(--sun); padding: 10px 12px; border-radius: 10px; margin: 0 0 10px; font-size: 15px; }
 .banner.warn { border-left-color: var(--danger); }
+
+/* progress: streak card, month of suns, milestones */
+.streak-card { display:flex; gap:14px; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px 16px; margin:14px 0 4px; }
+.streak-card b { display:block; font-size:20px; }
+.streak-card span { color:var(--muted); font-size:15px; }
+.cal-head { display:flex; align-items:center; justify-content:space-between; margin-top:18px; }
+.cal-head h2 { margin:0; }
+.cal-sub { margin:2px 0 8px; text-align:center; color:var(--muted); font-size:14px; }
+.cal { display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:4px; }
+.cal .wd { text-align:center; font-size:12px; color:var(--muted); padding-bottom:2px; }
+.cal .d { height:46px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font-size:11px; color:var(--muted); }
+.cal .d i { display:block; border-radius:50%; }
+.cal .d i.s0 { width:8px; height:8px; border:1.5px dashed var(--line); box-sizing:border-box; }
+.cal .d i.s1, .cal-key i.s1 { width:13px; height:13px; background:var(--sun2); }
+.cal .d i.s2, .cal-key i.s2 { width:20px; height:20px; background:var(--sun); }
+.cal .d i.s3, .cal-key i.s3 { width:26px; height:26px; background:#C2560D; box-shadow:0 0 0 3px #FFD9A8; }
+.cal .d.today { font-weight:800; color:var(--ink); }
+.cal .d.future { opacity:.45; }
+.cal-key { display:flex; gap:16px; align-items:center; flex-wrap:wrap; font-size:13px; color:var(--muted); margin:10px 0 6px; }
+.cal-key > span { display:inline-flex; align-items:center; gap:6px; }
+.cal-key i { display:inline-block; border-radius:50%; }
+.cal-key i.s3 { width:18px; height:18px; }
+.badges { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; }
+.badge { display:flex; flex-direction:column; align-items:center; gap:6px; padding:12px 4px; border-radius:14px; background:var(--card); border:1px solid var(--line); text-align:center; font-size:13px; font-weight:700; }
+.badge b { width:48px; height:48px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:14px; background:var(--sun); color:#fff; }
+.badge.locked { background:transparent; border-style:dashed; color:var(--muted); }
+.badge.locked b { background:var(--line); color:var(--muted); }
+.next-ms { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px 16px; margin:12px 0 6px; }
+.next-row { display:flex; justify-content:space-between; gap:8px; font-size:15px; }
+.next-row span { color:var(--muted); }
+.next-bar { height:10px; border-radius:5px; background:var(--line); margin-top:10px; overflow:hidden; }
+.next-bar i { display:block; height:100%; background:var(--sun); border-radius:5px; }
+.next-ms p { margin:8px 0 0; font-size:14px; color:var(--muted); }
