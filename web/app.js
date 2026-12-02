@@ -360,14 +360,19 @@ let animOn = false, animDrawn = -1;
 const learnShown = () => $('tab-learn').classList.contains('active') && !running;
 function animLoop(now) {
   if (!learnShown()) { animOn = false; return; }
-  const dt = Math.min(100, now - lastFrame); lastFrame = now;
+  // the frame time can be a little earlier than the moment the loop was started: never step backwards
+  const dt = Math.max(0, Math.min(100, now - lastFrame)); lastFrame = now;
   if (playing) animPos = (animPos + (dt / 1600) * Number($('speed').value)) % 12;
-  if (animPos !== animDrawn) {          // paused and unchanged: nothing to draw
-    animDrawn = animPos;
-    drawFigure(actx, poseAt(animPos), anim.width, anim.height);
-    showPose(Math.floor(animPos) % 12);
+  if (!(animPos >= 0 && animPos < 12)) animPos = 0;
+  try {
+    if (animPos !== animDrawn) {          // paused and unchanged: nothing to draw
+      animDrawn = animPos;
+      drawFigure(actx, poseAt(animPos), anim.width, anim.height);
+      showPose(Math.floor(animPos) % 12);
+    }
+  } finally {
+    requestAnimationFrame(animLoop);      // one bad frame can never stop the figure for good
   }
-  requestAnimationFrame(animLoop);
 }
 function startAnim() {
   if (animOn || !learnShown()) return;

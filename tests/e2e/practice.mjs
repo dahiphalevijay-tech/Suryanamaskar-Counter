@@ -57,6 +57,14 @@ try {
   await p.click('#healthOk');
   assert.equal(await p.evaluate(() => document.getElementById('setRest').value), '10', 'own rest time is kept');
 
+  // every tab shows what it should: the Learn figure is drawn, the Progress tab opens
+  await p.evaluate(() => document.querySelector('nav button[data-tab="learn"]').click());
+  await new Promise((r) => setTimeout(r, 500));
+  const ink = await p.evaluate(() => { const c = document.getElementById('anim'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; });
+  assert.ok(ink > 1000, 'Learn figure is drawn');
+  await p.evaluate(() => document.querySelector('nav button[data-tab="progress"]').click());
+  await p.evaluate(() => document.querySelector('nav button[data-tab="practice"]').click());
+
   await p.click('#start');
   await p.waitForFunction(() => document.getElementById('count').textContent === '3', { timeout: 40000 });
   await p.waitForFunction(() => !document.getElementById('restBox').hidden, { timeout: 5000 });
