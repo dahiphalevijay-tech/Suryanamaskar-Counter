@@ -512,6 +512,11 @@ let nameTimer = 0;
 // The mantras follow the day's practice: a second session the same day carries on from the next name.
 // "First 12" (the default) chants the twelve names once a day; "every round" goes round them again.
 const mantraFirst12 = () => $('mantraWhen').value !== 'every';
+// The mantra is said in prayer pose: now if the hands are not down, otherwise once they come to the chest.
+function chantSoon(n, lm) {
+  if (handsLevel(lm) === 'down') voiceState.chantWait = n;
+  else { voiceState.chantWait = null; chantName(n); }
+}
 function chantName(n) {
   n += sess ? sess.dayStart || 0 : 0;
   if (mantraFirst12() && n >= 12) return;
@@ -539,7 +544,7 @@ function rejectText(r) {
   return t('whyMissed').replace('{list}', list);
 }
 const STAGE_VOICE = { far: 'vFar', near: 'vNear', fwd: 'vFwd', bwd: 'vBwd', stand: 'vStand', turn: 'vTurn', lost: 'vLost' };
-const voiceState = { stage: '', stageAt: 0, target: 0, importantAt: 0, calibSeq: 0 };
+const voiceState = { stage: '', stageAt: 0, target: 0, importantAt: 0, calibSeq: 0, pend: '', pendAt: 0, chantWait: null, prayerOk: false };
 
 function showError(msg) { const e = $('error'); e.textContent = msg; e.hidden = !msg; }
 // camera refused with "don't ask again": Android won't ask any more, so offer the app's settings page
@@ -661,7 +666,7 @@ async function start() {
   sess = { t: Date.now(), ms: 0, restMs: 0, rejMs: 0, rounds: 0, rej: 0, steps: new Array(12).fill(0), mantra: $('mantra').checked, mantraAll: !mantraFirst12(),
     dayStart: store.get('days', {})[dayKey()] || 0 };
   coach.reset();
-  Object.assign(voiceState, { stage: '', stageAt: 0, target: 0, importantAt: 0, calibSeq: 0 });
+  Object.assign(voiceState, { stage: '', stageAt: 0, target: 0, importantAt: 0, calibSeq: 0, pend: '', pendAt: 0, chantWait: null, prayerOk: false });
   startedAt = lastSeenAt = lastActiveAt = performance.now(); lastLoopAt = 0; nearSince = 0;
   lastStep = 0;
   followed = null;
@@ -957,7 +962,35 @@ function restFrame(now, W, H) {
   if (mirror) { vctx.translate(W, 0); vctx.scale(-1, 1); }
   vctx.drawImage(cam, 0, 0, W, H);
   vctx.restore();
+  if (sets.style !== 'free' && sets.breathFrom === Infinity) watchSeated(now);
   restTick(now);
+}
+// During a rest with breathing chosen, the camera looks about three times a second whether the person
+// is sitting. Breathing guidance starts after 2 s seated, if at least 15 s of rest are left; until then
+// (or if they never sit) the rest just counts down.
+function watchSeated(now) {
+  if (now - sets.lookAt < 330 || !landmarker) return;
+  sets.lookAt = now;
+  let lm = null;
+  try { const res = landmarker.detectForVideo(cam, now); lm = res.landmarks && res.landmarks[0]; } catch { return; }
+  logFrame(now, lm, { stage: isSeated(lm) ? 'seated' : 'rest', step: 0 }, cam.videoWidth / Math.max(1, cam.videoHeight), true);
+  if (!isSeated(lm)) { sets.seatedSince = 0; return; }
+  if (!sets.seatedSince) sets.seatedSince = now;
+  if (now - sets.seatedSince >= 2000 && now >= sets.sitFrom && sets.restUntil - now >= 15000) sets.breathFrom = now;
+}
+// Sitting, seen from the side: the hips have come down to knee level (cross-legged or kneeling), the
+// feet are not far below the hips, and the back is upright.
+function isSeated(lm) {
+  if (!lm) return false;
+  const ok = (i) => lm[i] && lm[i].visibility > 0.5;
+  const avg = (ids) => { const v = ids.filter(ok); return v.length ? v.reduce((a, i) => a + lm[i].y, 0) / v.length : null; };
+  const sh = avg([11, 12]), hip = avg([23, 24]), knee = avg([25, 26]), ankle = avg([27, 28]);
+  if (sh === null || hip === null || knee === null) return false;
+  const torso = hip - sh;
+  if (torso < 0.05) return false;                       // lying down or bent over
+  if (knee - hip > 0.45 * torso) return false;           // knees well below the hips: standing
+  if (ankle !== null && ankle - hip > 0.6 * torso) return false;
+  return true;
 }
 // The rest timer and its voice. Runs from the camera loop, and from a plain timer when the app is
 // in the background, so the rest keeps going and the voice still calls the next set.
@@ -1111,13 +1144,18 @@ function loop(now) {
     voiceState.calibSeq = out.calibSeq;
     voiceState.stage = 'ok'; voiceState.target = 0;
     say(t('begin'), true); voiceState.importantAt = now; voiceState.afterImportant = true;
-    if ($('mantra').checked) chantName(sessionCount);
+    if ($('mantra').checked) chantSoon(sessionCount, lm);
   }
   if (!tracking) {
     const key = STAGE_VOICE[out.stage];
     const every = out.stage === 'lost' ? 20000 : 8000;
     const settled = out.stage !== 'lost' || now - lastSeenAt > 4000;
-    if (key && settled && (voiceState.stage !== out.stage || now - voiceState.stageAt > every)) {
+    // a setup line is spoken only when its stage has lasted 1.5 s, and a different line no sooner than
+    // 4 s after the last one, so someone standing at the edge of a limit doesn't hear two lines flip back and forth
+    if (out.stage !== voiceState.pend) { voiceState.pend = out.stage; voiceState.pendAt = now; }
+    const stable = now - voiceState.pendAt >= 1500;
+    const changed = voiceState.stage !== out.stage && now - voiceState.stageAt >= 4000;
+    if (key && settled && stable && (changed || now - voiceState.stageAt > every)) {
       voiceState.stage = out.stage; voiceState.stageAt = now; voiceState.target = 0;
       say(t(key), true);
     }
@@ -1128,6 +1166,11 @@ function loop(now) {
     let cue = out.next;
     if (cue === 2 && !voiceState.prayerOk) {
       if (handsLevel(lm) === 'down') cue = 1; else voiceState.prayerOk = true;
+    }
+    // the mantra waits for prayer pose too; it comes before "Raised arms"
+    if (voiceState.chantWait !== null && handsLevel(lm) !== 'down') {
+      chantName(voiceState.chantWait); voiceState.chantWait = null;
+      voiceState.importantAt = now; voiceState.afterImportant = true;
     }
     if (out.next !== 2) voiceState.prayerOk = false;
     const cueKey = cue === 1 && out.next === 2 ? -1 : cue;
@@ -1198,14 +1241,15 @@ function loop(now) {
         // pranayama: first the "sit down" instruction, then breathing begins once that has been said
         sets.style = sets.restMs >= 45000 ? $('restStyle').value : 'free';
         if (sets.style !== 'free') say(t('sitPranayam'), false);
-        sets.breathFrom = now + 10000;
+        // breathing starts once the person has sat for 2 s (and the "sit" line has been said)
+        sets.breathFrom = Infinity; sets.sitFrom = now + 6000; sets.seatedSince = 0; sets.lookAt = 0;
         $('restCircle').parentElement.style.visibility = sets.style === 'free' ? 'hidden' : '';
         $('restBreath').textContent = t(sets.style === 'free' ? 'restFree' : 'restSit');
         $('restTime').textContent = sets.restMs / 1000;
         $('restBox').hidden = false; $('guidePanel').hidden = true; $('hint').style.visibility = 'hidden';
       }
     } else if (sessionTarget && sessionCount >= sessionTarget && !targetSaid) { targetSaid = true; noticeUntil = now + 4000; $('hint').textContent = t('done'); say(t('done'), false); }
-    else if ($('mantra').checked) chantName(sessionCount);
+    else if ($('mantra').checked) chantSoon(sessionCount, lm);
     // a form tip comes after the count and the mantra, at most one a round
     if (tipQueued) { say(t(`ft_${tipQueued}`), false); tipQueued = ''; }
   }
