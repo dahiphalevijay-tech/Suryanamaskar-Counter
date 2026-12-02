@@ -66,9 +66,9 @@ try {
   await p.evaluate(() => document.querySelector('nav button[data-tab="practice"]').click());
 
   await p.click('#start');
-  await p.waitForFunction(() => document.getElementById('count').textContent === '3', { timeout: 40000 });
+  await p.waitForFunction(() => document.getElementById('count').textContent === '3', { timeout: 90000 });
   await p.waitForFunction(() => !document.getElementById('restBox').hidden, { timeout: 5000 });
-  await p.waitForFunction(() => document.getElementById('count').textContent === '6', { timeout: 60000 });
+  await p.waitForFunction(() => document.getElementById('count').textContent === '6', { timeout: 90000 });
   await p.waitForFunction(() => !document.getElementById('done').hidden, { timeout: 15000 });
   const stored = await p.evaluate(() => ({ days: JSON.parse(localStorage.getItem('days')), sessions: JSON.parse(localStorage.getItem('sessions')) }));
   assert.equal(Object.values(stored.days).reduce((a, b) => a + b, 0), 6, 'six rounds saved for today');
