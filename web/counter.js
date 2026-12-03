@@ -162,8 +162,17 @@ export class RepCounter {
     buf.push({ t, body, feetY, shY: s.shY, shX: s.shX * aspect, width });
     // keep just enough history to cover the stand-still time, however few frames per second the phone manages
     while (buf.length > 2 && t - buf[1].t >= o.calibMs * 0.9) buf.shift();
-    const span = (k) => Math.max(...buf.map((b) => b[k])) - Math.min(...buf.map((b) => b[k]));
-    const still = span('shY') < o.stillTol * body && span('feetY') < o.stillTol * body && span('shX') < o.stillTol * body;
+    // still = no drift (the first and second half of the last second agree) and no big swings; judged on the
+    // spread rather than the single highest and lowest frame, so the shake of a small or distant person
+    // (a child, someone far back) is not taken for movement
+    const half = Math.floor(buf.length / 2);
+    const steady = (k) => {
+      const v = buf.map((b) => b[k]), m = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+      if (v.length < 4) return Math.max(...v) - Math.min(...v) < o.stillTol * body;
+      const mean = m(v), sd = Math.sqrt(m(v.map((x) => (x - mean) ** 2)));
+      return Math.abs(m(v.slice(0, half)) - m(v.slice(half))) < o.stillTol * body * 0.75 && sd < o.stillTol * body * 0.6;
+    };
+    const still = steady('shY') && steady('feetY') && steady('shX');
     if (!still) { this.stanceBuf = buf.slice(-1); return { held: false, upright, far }; }
     const mean = (k) => buf.reduce((x, b) => x + b[k], 0) / buf.length;
     const held = buf.length >= 3 && t - buf[0].t >= o.calibMs * 0.9;
@@ -278,13 +287,17 @@ export class RepCounter {
       this.s.hipX += (hip.x - this.s.hipX) * a; this.s.hipY += (hip.y - this.s.hipY) * a;
     }
     const s = this.s;
+    // the feet are steadied the same way: on a small or distant person the raw foot points shake more than
+    // the stand-still check allows, and calibration would never finish
+    if (feetY !== null) { s.feetY = s.feetY === undefined || feetY - s.feetY > 0.25 || s.feetY - feetY > 0.25 ? feetY : s.feetY + (feetY - s.feetY) * a; }
+    const feetS = feetY === null ? null : s.feetY;
 
     // Is the person standing upright and still right now? (Judged without using the calibration.)
-    const stance = feetY === null ? null : this._stance(landmarks, s, feetY, t, aspect);
+    const stance = feetY === null ? null : this._stance(landmarks, s, feetS, t, aspect);
     if (!this.calibrated) {
       if (!stance) return this._out('stand', true);
       // placement advice while the person stands upright; given for placeMs at most, so counting can never be blocked
-      const place = stance.far ? 'far' : stance.upright ? this._place(landmarks, s, feetY, aspect) : null;
+      const place = stance.far ? 'far' : stance.upright ? this._place(landmarks, s, feetS, aspect) : null;
       if (place) {
         if (this.placeSince === null) this.placeSince = t;
         if (place === 'far' || t - this.placeSince < o.placeMs) { this.stanceBuf = []; return this._out(place, true); }
