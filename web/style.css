@@ -109,7 +109,7 @@ input[type=time] { font:inherit; padding:8px 10px; border-radius:10px; border:1p
 .sunrise .curve { fill:var(--bg); }
 button.summary { width:100%; font:inherit; font-weight:600; min-height:0; }
 .summary.plan { color:var(--sun); }
-.summary.plan.done { color:var(--ok); }
+.summary.plan.done { color:var(--teal); }
 .link-btn { background:none; border:0; color:var(--sun); font-weight:700; text-decoration:underline; min-height:36px; padding:4px 0; display:block; margin:0 auto 4px; }
 .wide-btn.danger { color:var(--danger); border-color:var(--danger); }
 .wide-btn.danger.armed { background:var(--danger); color:#fff; }
@@ -201,3 +201,9 @@ h2.with-info { display:flex; align-items:center; gap:6px; }
 .next-bar { height:10px; border-radius:5px; background:var(--line); margin-top:10px; overflow:hidden; }
 .next-bar i { display:block; height:100%; background:var(--sun); border-radius:5px; }
 .next-ms p { margin:8px 0 0; font-size:14px; color:var(--muted); }
+
+/* the second colour, from the sunrise's sea: success and "done" */
+:root { --teal:#13706F; --teal-bg:#E2F4F2; }
+:root[data-theme=dark] { --teal:#7FD6CF; --teal-bg:#143634; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --teal:#7FD6CF; --teal-bg:#143634; } }
+.ok-chip { background:var(--teal-bg); color:var(--teal) !important; font-weight:700; padding:10px 14px; border-radius:12px; }

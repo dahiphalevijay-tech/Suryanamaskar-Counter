@@ -215,6 +215,7 @@ function renderPlan(days = store.get('days', {})) {
   $('setSplit').hidden = !!p || !nSets || !Number($('target').value);
   if (!p && nSets && Number($('target').value)) {
     $('setSplit').textContent = left ? `${t('planLeft').replace('{n}', left)} · ${t('sets')}: ${splitSets(left, nSets).join(' + ')}` : `${t('targetDone')} ✓`;
+    $('setSplit').classList.toggle('ok-chip', !left);
   }
   if (!p) return;
   const head = t(p.rest ? 'planRest' : 'planToday').replace('{n}', p.target);
@@ -258,38 +259,43 @@ function markSuggested() {
 // reached (without one, a ray for each round, up to 12), and the sun climbs a little as they do.
 const SVGNS = 'http://www.w3.org/2000/svg';
 function drawSunrise(svg, { count, label, lit, streak }) {
+  // colours of the 🌅 sunrise: a pink-to-gold sky, a pale sun, white rays and a teal sea with shimmer lines
   const el = (tag, attrs, parent = svg) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.append(e); return e; };
   svg.textContent = '';
   const id = svg.id;
   const defs = el('defs', {});
-  const sky = el('linearGradient', { id: `${id}Sky`, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
-  el('stop', { offset: '0', 'stop-color': '#B8420C' }, sky);
-  el('stop', { offset: '0.55', 'stop-color': '#E8731A' }, sky);
-  el('stop', { offset: '1', 'stop-color': '#F7A93B' }, sky);
-  const glow = el('radialGradient', { id: `${id}Glow`, cx: 0.5, cy: 0.5, r: 0.5 }, defs);
-  el('stop', { offset: '0', 'stop-color': '#FFE9B8', 'stop-opacity': '0.9' }, glow);
-  el('stop', { offset: '1', 'stop-color': '#FFE9B8', 'stop-opacity': '0' }, glow);
+  const grad = (gid, stops, attrs = { x1: 0, y1: 0, x2: 0, y2: 1 }, tag = 'linearGradient') => {
+    const g = el(tag, { id: `${id}${gid}`, ...attrs }, defs);
+    for (const [o, c, op] of stops) el('stop', { offset: o, 'stop-color': c, ...(op !== undefined ? { 'stop-opacity': op } : {}) }, g);
+  };
+  grad('Sky', [['0', '#F7A8A0'], ['0.55', '#FFC98A'], ['1', '#FFE29A']]);
+  grad('Sea', [['0', '#3FB6B0'], ['1', '#1D8A8C']]);
+  grad('Sun', [['0', '#FFF6C9'], ['1', '#FFC94A']], { cx: 0.5, cy: 0.6, r: 0.6 }, 'radialGradient');
+  grad('Glow', [['0', '#FFF6D6', 0.85], ['1', '#FFF6D6', 0]], { cx: 0.5, cy: 0.5, r: 0.5 }, 'radialGradient');
   el('rect', { width: 300, height: 200, fill: `url(#${id}Sky)` });
+  const horizon = 152;
   const rise = lit / 12;
-  const cy = 202 - 16 * rise;
-  el('circle', { cx: 150, cy, r: 132, fill: `url(#${id}Glow)` });
+  const cy = horizon + 10 - 12 * rise;          // the sun climbs a little as the rays light up
+  el('circle', { cx: 150, cy, r: 118, fill: `url(#${id}Glow)` });
   for (let i = 0; i < 12; i++) {
     const a = Math.PI * (1 - (i + 0.5) / 12);
     const c = Math.cos(a), sn = Math.sin(a);
-    el('line', { class: 'ray', x1: 150 + c * 92, y1: cy - sn * 92, x2: 150 + c * 110, y2: cy - sn * 110,
-      stroke: i < lit ? '#FFF1CF' : '#A9440F', 'stroke-width': 5, 'stroke-linecap': 'round' });
+    el('line', { class: 'ray', x1: 150 + c * 84, y1: cy - sn * 84, x2: 150 + c * 102, y2: cy - sn * 102,
+      stroke: '#FFFFFF', 'stroke-opacity': i < lit ? 1 : 0.35, 'stroke-width': 5, 'stroke-linecap': 'round' });
   }
-  el('circle', { cx: 150, cy, r: 84, fill: '#F7A93B' });
-  el('circle', { cx: 150, cy, r: 70, fill: '#FBC24E' });
-  const n = el('text', { x: 150, y: cy - 40, 'text-anchor': 'middle', 'font-size': String(count) .length > 3 ? 40 : 50, 'font-weight': 800, fill: '#4A1B0C' });
+  el('circle', { cx: 150, cy, r: 72, fill: `url(#${id}Sun)` });
+  el('rect', { y: horizon, width: 300, height: 200 - horizon, fill: `url(#${id}Sea)` });
+  for (const [w, y] of [[96, horizon + 12], [56, horizon + 25], [24, horizon + 37]]) {
+    el('line', { x1: 150 - w / 2, y1: y, x2: 150 + w / 2, y2: y, stroke: '#FFFFFF', 'stroke-opacity': 0.85, 'stroke-width': 4, 'stroke-linecap': 'round' });
+  }
+  const n = el('text', { x: 150, y: cy - 30, 'text-anchor': 'middle', 'font-size': String(count).length > 3 ? 38 : 48, 'font-weight': 800, fill: '#4A1B0C' });
   n.textContent = count;
-  const l = el('text', { x: 150, y: cy - 21, 'text-anchor': 'middle', 'font-size': 13, fill: '#4A1B0C' });
+  const l = el('text', { x: 150, y: cy - 12, 'text-anchor': 'middle', 'font-size': 13, fill: '#6B3417' });
   l.textContent = label;
   if (streak > 1) {
-    const st = el('text', { x: 284, y: 24, 'text-anchor': 'end', 'font-size': 13, 'font-weight': 600, fill: '#FFE2A8' });
+    const st = el('text', { x: 284, y: 24, 'text-anchor': 'end', 'font-size': 13, 'font-weight': 700, fill: '#FFFFFF' });
     st.textContent = t('streakDays').replace('{n}', streak);
   }
-  el('path', { class: 'curve', d: 'M0 200 Q150 184 300 200 Z' });
   svg.setAttribute('aria-label', `${count} ${label}`);
 }
 function drawHomeSun(days, today) {
