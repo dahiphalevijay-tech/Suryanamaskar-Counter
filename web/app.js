@@ -324,18 +324,18 @@ const MOVE = 0.45;        // share of each step spent moving, the rest is holdin
 // The figure's colours come from the theme; read once and again only when the theme changes
 // (reading styles on every frame forces the browser to recalculate them).
 let figColours = null;
-function drawFigure(ctx, j, W, H) {
+function drawFigure(ctx, j, W, H, ground) {
   if (!figColours) {
     const css = getComputedStyle(document.documentElement);
-    figColours = { body: css.getPropertyValue('--sun').trim() || '#E8731A', back: css.getPropertyValue('--sun2').trim() || '#F5A623', line: css.getPropertyValue('--line').trim() || '#ddd' };
+    figColours = { body: css.getPropertyValue('--sun').trim() || '#E8731A', back: css.getPropertyValue('--sun2').trim() || '#F5A623', line: css.getPropertyValue('--line').trim() || '#ddd', teal: '#2BA8A3' };
   }
   const { body, back, line } = figColours;
   const sc = Math.min(W / 110, H / 105);
   const ox = W / 2 + 4 * sc, oy = H - 12 * sc;
   const X = (p) => ox + p[0] * sc, Y = (p) => oy + p[1] * sc;
   ctx.clearRect(0, 0, W, H);
-  ctx.strokeStyle = line;
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = ground || line;
+  ctx.lineWidth = ground ? 3 : 2;
   ctx.beginPath(); ctx.moveTo(W * 0.06, oy + 4 * sc); ctx.lineTo(W * 0.94, oy + 4 * sc); ctx.stroke();
   const limb = (pts, w, color) => {
     ctx.strokeStyle = color; ctx.lineWidth = w * sc; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -361,6 +361,7 @@ function showPose(i) {
   $('poseLocal').textContent = lang === 'en' ? info.en : info.dev;
   $('poseSa').textContent = info.sa;
   $('breath').textContent = t(info.breath);
+  $('breath').className = 'br-' + info.breath;   // teal for breathe in, coral for out, plain for hold
 }
 // The Learn figure is drawn only while the Learn tab is on screen; elsewhere (and during practice)
 // the loop stops, so the phone does no hidden drawing work.
@@ -375,7 +376,7 @@ function animLoop(now) {
   try {
     if (animPos !== animDrawn) {          // paused and unchanged: nothing to draw
       animDrawn = animPos;
-      drawFigure(actx, poseAt(animPos), anim.width, anim.height);
+      drawFigure(actx, poseAt(animPos), anim.width, anim.height, figColours && figColours.teal);
       showPose(Math.floor(animPos) % 12);
     }
   } finally {
