@@ -425,6 +425,12 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** How many Health Connect permissions are still to be allowed; answered to window.onHealthMissing(n). */
+        @JavascriptInterface
+        public void healthMissing() {
+            HealthStore.missingCount(MainActivity.this, n -> { callPage("window.onHealthMissing && window.onHealthMissing(" + n + ")"); return kotlin.Unit.INSTANCE; });
+        }
+
         /** Checks again whether the permissions are granted (after coming back from Health Connect). */
         @JavascriptInterface
         public void healthCheck() {
@@ -433,8 +439,8 @@ public class MainActivity extends Activity {
 
         /** Writes one finished practice to Health Connect. */
         @JavascriptInterface
-        public void healthSave(double startMs, double endMs, double kcal, String title) {
-            HealthStore.save(MainActivity.this, (long) startMs, (long) endMs, kcal, title == null ? "Suryanamaskar" : title,
+        public void healthSave(double startMs, double endMs, double kcal, double totalKcal, String title) {
+            HealthStore.save(MainActivity.this, (long) startMs, (long) endMs, kcal, totalKcal, title == null ? "Suryanamaskar" : title,
                     ok -> kotlin.Unit.INSTANCE);
         }
 

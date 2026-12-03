@@ -8,6 +8,7 @@ import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.units.Energy
@@ -29,7 +30,14 @@ object HealthStore {
     val PERMISSIONS: Set<String> = setOf(
         HealthPermission.getWritePermission(ExerciseSessionRecord::class),
         HealthPermission.getWritePermission(ActiveCaloriesBurnedRecord::class),
+        HealthPermission.getWritePermission(TotalCaloriesBurnedRecord::class),
     )
+    /** The first two are what saving needs; total calories (added later) is asked for but optional. */
+    private val NEEDED: Set<String> = setOf(
+        HealthPermission.getWritePermission(ExerciseSessionRecord::class),
+        HealthPermission.getWritePermission(ActiveCaloriesBurnedRecord::class),
+    )
+    private val TOTAL = HealthPermission.getWritePermission(TotalCaloriesBurnedRecord::class)
 
     /** "available", "update" (Health Connect must be installed or updated) or "none". */
     @JvmStatic
@@ -47,7 +55,20 @@ object HealthStore {
     fun permissionIntent(context: Context): Intent = permissionContract().createIntent(context, PERMISSIONS)
 
     @JvmStatic
-    fun allGranted(granted: Set<String>): Boolean = granted.containsAll(PERMISSIONS)
+    fun allGranted(granted: Set<String>): Boolean = granted.containsAll(NEEDED)
+
+    /** Calls back with how many of the asked-for permissions are still missing (0 = all allowed). */
+    @JvmStatic
+    fun missingCount(context: Context, done: (Int) -> Unit) {
+        if (status(context) != "available") { done(-1); return }
+        scope.launch {
+            val n = try {
+                val g = HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions()
+                PERMISSIONS.count { it !in g }
+            } catch (e: Exception) { -1 }
+            done(n)
+        }
+    }
 
     /** Health Connect's own settings screen, where the person can allow the app by hand. */
     @JvmStatic
@@ -62,7 +83,7 @@ object HealthStore {
         if (status(context) != "available") { done(false); return }
         scope.launch {
             val ok = try {
-                HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions().containsAll(PERMISSIONS)
+                HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions().containsAll(NEEDED)
             } catch (e: Exception) { false }
             done(ok)
         }
@@ -70,7 +91,7 @@ object HealthStore {
 
     /** Writes one practice: a yoga session from start to end, with the rounds in the title, and its calories. */
     @JvmStatic
-    fun save(context: Context, startMs: Long, endMs: Long, kcal: Double, title: String, done: (Boolean) -> Unit) {
+    fun save(context: Context, startMs: Long, endMs: Long, kcal: Double, totalKcal: Double, title: String, done: (Boolean) -> Unit) {
         if (status(context) != "available" || endMs <= startMs) { done(false); return }
         scope.launch {
             val ok = try {
@@ -95,7 +116,20 @@ object HealthStore {
                         metadata = Metadata.activelyRecorded(device),
                     )
                 )
-                HealthConnectClient.getOrCreate(context).insertRecords(records)
+                val client = HealthConnectClient.getOrCreate(context)
+                client.insertRecords(records)
+                // Total calories (exercise + resting) is what Google Fit shows for a session. It is written on
+                // its own, so a phone that has not allowed it yet still saves the session and active calories.
+                if (totalKcal > 0 && TOTAL in client.permissionController.getGrantedPermissions()) {
+                    client.insertRecords(listOf(
+                        TotalCaloriesBurnedRecord(
+                            startTime = start, startZoneOffset = zone.getOffset(start),
+                            endTime = end, endZoneOffset = zone.getOffset(end),
+                            energy = Energy.kilocalories(totalKcal),
+                            metadata = Metadata.activelyRecorded(device),
+                        )
+                    ))
+                }
                 true
             } catch (e: Exception) {
                 android.util.Log.e("SuryaHealth", "save failed", e)

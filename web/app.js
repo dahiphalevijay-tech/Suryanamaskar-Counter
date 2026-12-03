@@ -1540,12 +1540,23 @@ function initHealth() {
   try { st = b ? b.healthStatus() : 'none'; } catch { st = 'none'; }
   $('healthBox').hidden = st === 'none';
   $('hcSave').checked = st === 'available' && store.get('health', false);
+  // a permission added in a later version (total calories) may still be missing: say so under the switch
+  if ($('hcSave').checked && b && typeof b.healthMissing === 'function') { try { b.healthMissing(); } catch { /* optional */ } }
 }
+window.onHealthMissing = (n) => {
+  if (!(n > 0) || !$('hcSave').checked) return;
+  healthWaiting = true;
+  $('healthHelp').hidden = false;
+  $('healthHelp').querySelector('p').textContent = t('healthMissing');
+  $('healthInfo').textContent = '';
+};
 function toHealth(sn) {
   const b = hcBridge();
   if (!b || !store.get('health', false) || !sn.n) return;
   const end = Date.now(), start = Math.min(sn.t, end - (sn.ms || 0));
-  try { b.healthSave(start, end, sn.kcal || 0, `${t('appName')} · ${sn.n}`); } catch { /* Health Connect is optional */ }
+  // total = exercise calories + resting calories for the same time (about 1 kcal per kg an hour)
+  const total = (sn.kcal || 0) + (Number($('weight').value) || 0) * (end - start) / 3.6e6;
+  try { b.healthSave(start, end, sn.kcal || 0, Math.round(total * 10) / 10, `${t('appName')} · ${sn.n}`); } catch { /* Health Connect is optional */ }
 }
 // granted: allowed or not; info: what happened, shown small when it failed so a screenshot tells why
 let healthWaiting = false;
