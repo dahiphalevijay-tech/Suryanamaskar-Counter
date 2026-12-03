@@ -279,3 +279,30 @@ h2.with-info { display:flex; align-items:center; gap:6px; }
   :root:not([data-theme=light]) .seg { border-color:#1E4A47; }
   :root:not([data-theme=light]) .bars { background:var(--card); }
 }
+
+/* 🌅 Settings in sunrise colours */
+#settings .sheet-bar { background:linear-gradient(90deg, #F7A8A0, #FFC98A 60%, #FFE29A); border-bottom:0; color:#4A1B0C; }
+#settings .sheet-bar h2 { color:#4A1B0C !important; }
+#settings .sheet-bar .icon-btn { color:#4A1B0C; }
+#settings .sheet-body { padding-top:12px; }
+#settings details.group { background:var(--card); border:1px solid var(--line); border-radius:16px; margin:0 0 10px; padding:0 14px; }
+#settings details.group > summary { color:var(--ink); gap:12px; }
+#settings details.group > summary > span { flex:1; display:flex; align-items:center; gap:12px; }
+#settings details.group > summary > span::before { content:''; width:22px; height:22px; flex:none; border-radius:50%; background:radial-gradient(circle at 50% 60%, #FFF6C9, #FFC94A); box-shadow:0 0 0 3px rgba(255,201,74,.25); }
+#settings details.group > summary::after { color:#2BA8A3; }
+#settings details.group[open] { border-color:#BFE6E2; box-shadow:inset 4px 0 0 #2BA8A3; padding-bottom:12px; }
+#settings details.group[open] > summary { color:var(--teal); }
+#settings details.group[open] > summary > span::before { background:radial-gradient(circle at 50% 60%, #FFD9A0, #F28C6B); box-shadow:0 0 0 3px rgba(242,140,107,.25); }
+#settings input[type=checkbox], #settings input[type=radio], #settings input[type=range] { accent-color:#2BA8A3; }
+#settings select { border-color:#BFE6E2; background:var(--teal-bg); color:var(--teal); font-weight:600; }
+#settings select:focus, #settings input:focus { outline:2px solid #2BA8A3; outline-offset:1px; }
+#settings .wide-btn:not(.danger) { border-color:#2BA8A3; color:var(--teal); background:var(--teal-bg); font-weight:600; }
+#settings .link-btn { color:var(--teal); }
+#settings .row { border-bottom-color:var(--line); }
+:root[data-theme=dark] #settings details.group { border-color:var(--line); }
+:root[data-theme=dark] #settings details.group[open] { border-color:#1E4A47; }
+:root[data-theme=dark] #settings select { border-color:#1E4A47; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) #settings details.group[open] { border-color:#1E4A47; }
+  :root:not([data-theme=light]) #settings select { border-color:#1E4A47; }
+}
