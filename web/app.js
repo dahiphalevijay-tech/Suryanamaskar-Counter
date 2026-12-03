@@ -1064,28 +1064,24 @@ function watchSeated(now) {
   sets.lookAt = now;
   let lm = null;
   try { const res = landmarker.detectForVideo(cam, now); lm = res.landmarks && res.landmarks[0]; } catch { return; }
-  const seat = isSeated(lm);
-  logFrame(now, lm, { stage: seat === true ? 'seated' : seat === false ? 'rest' : 'unseen', step: 0 }, cam.videoWidth / Math.max(1, cam.videoHeight), true);
-  // The camera often cannot find a person sitting low on the floor (Vijay's log of 3 Dec: unseen for most
-  // of each rest). So the rule is "no longer standing": seen seated, or not seen at all, for 3 s in a row.
-  // Someone who stays standing in view never gets the breathing guidance.
-  if (seat === false) { sets.seatedSince = 0; return; }
+  logFrame(now, lm, { stage: isSeated(lm) ? 'seated' : 'rest', step: 0 }, cam.videoWidth / Math.max(1, cam.videoHeight), true);
+  if (!isSeated(lm)) { sets.seatedSince = 0; return; }
   if (!sets.seatedSince) sets.seatedSince = now;
-  if (now - sets.seatedSince >= 3000 && now >= sets.sitFrom && sets.restUntil - now >= 15000) sets.breathFrom = now;
+  if (now - sets.seatedSince >= 2000 && now >= sets.sitFrom && sets.restUntil - now >= 15000) sets.breathFrom = now;
 }
-// Sitting (cross-legged, kneeling, on the heels): the hips have come down close to the floor, measured
-// against the person's own standing height from the start of practice, and the back is still upright.
-// true = seated, false = standing (or not sitting), null = not seen well enough to say.
+// Sitting, seen from the side: the hips have come down to knee level (cross-legged or kneeling), the
+// feet are not far below the hips, and the back is upright.
 function isSeated(lm) {
-  if (!lm) return null;
+  if (!lm) return false;
   const ok = (i) => lm[i] && lm[i].visibility > 0.5;
   const avg = (ids) => { const v = ids.filter(ok); return v.length ? v.reduce((a, i) => a + lm[i].y, 0) / v.length : null; };
-  const sh = avg([11, 12]), hip = avg([23, 24]);
-  if (sh === null || hip === null) return null;
-  const H = counter && counter.H, floor = counter && counter.floorY;
-  if (!H || !floor) return null;
-  if (hip - sh < 0.12 * H) return false;                 // lying down or bent over
-  return floor - hip < 0.42 * H;                        // standing hips sit about 0.6 of the height above the feet
+  const sh = avg([11, 12]), hip = avg([23, 24]), knee = avg([25, 26]), ankle = avg([27, 28]);
+  if (sh === null || hip === null || knee === null) return false;
+  const torso = hip - sh;
+  if (torso < 0.05) return false;                       // lying down or bent over
+  if (knee - hip > 0.45 * torso) return false;           // knees well below the hips: standing
+  if (ankle !== null && ankle - hip > 0.6 * torso) return false;
+  return true;
 }
 // The rest timer and its voice. Runs from the camera loop, and from a plain timer when the app is
 // in the background, so the rest keeps going and the voice still calls the next set.
