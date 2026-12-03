@@ -10,3 +10,7 @@ Viewing the code on GitHub does not grant any licence to use it.
 
 Third-party parts keep their own licences: MediaPipe Tasks Vision and its pose models
 (Apache License 2.0, Google LLC) in web/vendor.
+
+The sunrise picture (web/img/sunrise.svg) is the U+1F305 image from Google's Noto Emoji
+(https://github.com/googlefonts/noto-emoji), Copyright 2013 Google LLC, used under the
+Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
