@@ -252,3 +252,30 @@ h2.with-info { display:flex; align-items:center; gap:6px; }
   :root:not([data-theme=light]) #tab-progress > .stats:first-of-type > div:nth-child(3) { border-color:#1E4A47; }
   :root:not([data-theme=light]) #tab-progress > .stats:first-of-type span { color:var(--muted); }
 }
+
+/* 🌅 lower Progress: next milestone, calories, week/month, bars */
+.next-ms { background:linear-gradient(180deg, #FFF1CC, var(--card)); border-color:#FFE29A; }
+#kcalStats > div { background:linear-gradient(180deg, #FFE1DA, #FFF1DC); border-color:#F7C4B6; }
+#kcalStats b { color:#B4442F; }
+#kcalStats span { color:#6B4A3A; }
+.seg { border-color:#BFE6E2; }
+.seg button.active { background:#2BA8A3; color:#fff; }
+.bars { background:linear-gradient(180deg, #FFF6EC, var(--card)); }
+.bars i { background:linear-gradient(180deg, #FFC94A, #F28C6B); }
+.bars .today i { background:linear-gradient(180deg, #4FC3BC, #1D8A8C); }
+.bars .today { color:var(--teal); font-weight:800; }
+.insights dd.up { color:var(--teal); }
+:root[data-theme=dark] .next-ms { background:linear-gradient(180deg, #3A2E12, var(--card)); border-color:#4A3A16; }
+:root[data-theme=dark] #kcalStats > div { background:linear-gradient(180deg, #43231C, #33231A); border-color:#552C22; }
+:root[data-theme=dark] #kcalStats b { color:#F7A28E; }
+:root[data-theme=dark] #kcalStats span { color:var(--muted); }
+:root[data-theme=dark] .seg { border-color:#1E4A47; }
+:root[data-theme=dark] .bars { background:var(--card); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) .next-ms { background:linear-gradient(180deg, #3A2E12, var(--card)); border-color:#4A3A16; }
+  :root:not([data-theme=light]) #kcalStats > div { background:linear-gradient(180deg, #43231C, #33231A); border-color:#552C22; }
+  :root:not([data-theme=light]) #kcalStats b { color:#F7A28E; }
+  :root:not([data-theme=light]) #kcalStats span { color:var(--muted); }
+  :root:not([data-theme=light]) .seg { border-color:#1E4A47; }
+  :root:not([data-theme=light]) .bars { background:var(--card); }
+}

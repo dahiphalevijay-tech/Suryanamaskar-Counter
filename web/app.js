@@ -161,6 +161,7 @@ function renderProgress() {
     const bar = document.createElement('i');
     bar.style.height = `${(v.count / max) * 80}%`;
     bar.title = String(v.count);
+    if (v.date.toDateString() === new Date().toDateString()) col.className = 'today';
     const showLabel = period <= 7 || i % 7 === 1;
     col.append(bar, document.createTextNode(showLabel ? String(v.date.getDate()) : '\u00a0'));
     bars.append(col);
