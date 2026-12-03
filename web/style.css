@@ -288,11 +288,11 @@ h2.with-info { display:flex; align-items:center; gap:6px; }
 #settings details.group { background:var(--card); border:1px solid var(--line); border-radius:16px; margin:0 0 10px; padding:0 14px; }
 #settings details.group > summary { color:var(--ink); gap:12px; }
 #settings details.group > summary > span { flex:1; display:flex; align-items:center; gap:12px; }
-#settings details.group > summary > span::before { content:''; width:22px; height:22px; flex:none; border-radius:50%; background:radial-gradient(circle at 50% 60%, #FFF6C9, #FFC94A); box-shadow:0 0 0 3px rgba(255,201,74,.25); }
+#settings details.group > summary > span::before { content:''; width:22px; height:22px; flex:none; border-radius:50%; background:radial-gradient(circle at 50% 60%, #FFF6C9, #FFC94A); border:3px solid rgba(255,201,74,.3); box-sizing:border-box; }
 #settings details.group > summary::after { color:#2BA8A3; }
-#settings details.group[open] { border-color:#BFE6E2; box-shadow:inset 4px 0 0 #2BA8A3; padding-bottom:12px; }
+#settings details.group[open] { border-color:#BFE6E2; border-left:5px solid #2BA8A3; padding-left:10px; padding-bottom:12px; }
 #settings details.group[open] > summary { color:var(--teal); }
-#settings details.group[open] > summary > span::before { background:radial-gradient(circle at 50% 60%, #FFD9A0, #F28C6B); box-shadow:0 0 0 3px rgba(242,140,107,.25); }
+#settings details.group[open] > summary > span::before { background:radial-gradient(circle at 50% 60%, #FFD9A0, #F28C6B); border-color:rgba(242,140,107,.3); }
 #settings input[type=checkbox], #settings input[type=radio], #settings input[type=range] { accent-color:#2BA8A3; }
 #settings select { border-color:#BFE6E2; background:var(--teal-bg); color:var(--teal); font-weight:600; }
 #settings select:focus, #settings input:focus { outline:2px solid #2BA8A3; outline-offset:1px; }
@@ -306,3 +306,8 @@ h2.with-info { display:flex; align-items:center; gap:6px; }
   :root:not([data-theme=light]) #settings details.group[open] { border-color:#1E4A47; }
   :root:not([data-theme=light]) #settings select { border-color:#1E4A47; }
 }
+
+/* smooth scrolling in Settings: each section is drawn on its own, and the page behind is not drawn at all */
+#settings { overscroll-behavior:contain; }
+#settings details.group { contain:layout paint; }
+body.in-settings > main, body.in-settings > header, body.in-settings > nav { visibility:hidden; }

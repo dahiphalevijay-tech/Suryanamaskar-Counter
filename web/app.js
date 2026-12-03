@@ -366,8 +366,9 @@ function showPose(i) {
 }
 // The Learn figure is drawn only while the Learn tab is on screen; elsewhere (and during practice)
 // the loop stops, so the phone does no hidden drawing work.
-let animOn = false, animDrawn = -1;
-const learnShown = () => $('tab-learn').classList.contains('active') && !running;
+let animOn = false, animDrawn = -1, shownStep = -1;
+// stopped too while Settings covers the screen: hidden redrawing there made Settings scroll slowly
+const learnShown = () => $('tab-learn').classList.contains('active') && !running && $('settings').hidden;
 function animLoop(now) {
   if (!learnShown()) { animOn = false; return; }
   // the frame time can be a little earlier than the moment the loop was started: never step backwards
@@ -378,7 +379,8 @@ function animLoop(now) {
     if (animPos !== animDrawn) {          // paused and unchanged: nothing to draw
       animDrawn = animPos;
       drawFigure(actx, poseAt(animPos), anim.width, anim.height, figColours && figColours.teal);
-      showPose(Math.floor(animPos) % 12);
+      const step = Math.floor(animPos) % 12;
+      if (step !== shownStep) { shownStep = step; showPose(step); }   // the words change only with the step
     }
   } finally {
     requestAnimationFrame(animLoop);      // one bad frame can never stop the figure for good
@@ -386,7 +388,7 @@ function animLoop(now) {
 }
 function startAnim() {
   if (animOn || !learnShown()) return;
-  animOn = true; animDrawn = -1; lastFrame = performance.now();
+  animOn = true; animDrawn = -1; shownStep = -1; lastFrame = performance.now();
   requestAnimationFrame(animLoop);
 }
 $('play').addEventListener('click', () => { playing = !playing; $('play').textContent = t(playing ? 'pause' : 'play'); });
@@ -1651,6 +1653,7 @@ function setBackWanted(on) { try { if (window.AndroidBridge && window.AndroidBri
 function openSettings(focusId) {
   if (running) return;
   $('settings').hidden = false;
+  document.body.classList.add('in-settings');   // the page behind is not drawn while Settings covers it
   $('settings').scrollTop = 0;
   setBackWanted(true);
   // the sections start folded; a shortcut to one setting opens its section
@@ -1659,7 +1662,9 @@ function openSettings(focusId) {
 }
 function closeSettings() {
   $('settings').hidden = true;
+  document.body.classList.remove('in-settings');
   setBackWanted(false);
+  startAnim();
   disarmClear();
   renderProgress(); renderLastSummary();
 }
