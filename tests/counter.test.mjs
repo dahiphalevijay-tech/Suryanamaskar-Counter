@@ -265,7 +265,6 @@ test('a person facing the camera is asked to turn and nothing is counted', () =>
     assert.equal(last.stage, 'turn', mode);
   }
 });
-console.log('all counter tests passed');
 
 test('says why a round was not counted: which poses were not seen', () => {
   const c = new RepCounter();
@@ -277,7 +276,7 @@ test('says why a round was not counted: which poses were not seen', () => {
   run(c, [...stand, ...round(600, 400), ...skip, ...round(600, 400)]);
   console.log('    ', JSON.stringify(rejects));
   assert.ok(rejects.length >= 1);
-  assert.ok(rejects[0].why === 'missed' || rejects[0].why === 'broken');
+  assert.ok(rejects[0].why === 'missed' || rejects[0].why === 'stood');   // stood up from the lunge
   if (rejects[0].why === 'missed') assert.ok([6, 7, 8].every((x) => rejects[0].missing.includes(x)));
 });
 
@@ -294,3 +293,29 @@ test('placement advice before counting: closer, away, a step forward, then count
   const { c } = stage(near, Math.ceil(14000 / DT));
   assert.equal(c.calibrated, true);
 });
+
+test('repeating poses part-way: the round goes back with the person and still counts', () => {
+  for (const mode of ['standard', 'strict']) {
+    const c = new RepCounter({ mode });
+    // down to mountain pose, back to cobra and plank, then on to the end
+    const seq = [1, 2, 3, 4, 5, 6, 7, 6, 5, 6, 7, 8, 9, 10, 11, 0].map((i) => [POSES[i], 700, 500]);
+    const r = run(c, [...stand, ...seq, [POSES[0], 0, 1500]]);
+    assert.equal(r.last.count, 1, mode);
+  }
+});
+
+test('standing up part-way through: missed, said as such, and the next round counts', () => {
+  for (const mode of ['standard', 'strict']) {
+    const c = new RepCounter({ mode });
+    const rejects = [];
+    const orig = c.update.bind(c);
+    c.update = (...a) => { const o = orig(...a); if (o.rejected) rejects.push(o.reject); return o; };
+    // down to cobra, then up through a forward bend to raised arms and prayer
+    const left = [1, 2, 3, 4, 5, 6, 2, 1, 0].map((i) => [POSES[i], 700, 500]);
+    const r = run(c, [...stand, ...left, [POSES[0], 0, 2000], ...round(600, 400), [POSES[0], 0, 1500]]);
+    assert.equal(r.last.count, 1, mode);
+    assert.equal(rejects.length, 1, mode);
+    assert.equal(rejects[0].why, 'stood', mode);
+  }
+});
+console.log('all counter tests passed');

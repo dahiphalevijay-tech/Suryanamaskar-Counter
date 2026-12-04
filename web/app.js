@@ -549,6 +549,7 @@ function chantName(n) {
 function rejectText(r) {
   if (!r) return t('notCounted');
   if (r.why === 'quick') return t('whyQuick');
+  if (r.why === 'stood') return t('whyStood');
   // numbered, since some poses come twice in a round: "Cobra (7)"
   const nameOf = (x) => { const info = POSE_INFO[x - 1]; return `${lang === 'en' ? info.en.replace(', other leg', '') : info.dev} (${x})`; };
   const names = r.missing.map(nameOf);
@@ -1235,7 +1236,8 @@ function loop(now) {
     if (sess) (sess.missedRounds ||= []).push({ round: sess.rounds + sess.rej, why });
     noticeUntil = now + 4000;
     $('hint').textContent = `${t('notCountedShort')}: ${why}`;
-    say(t('vNotCounted'), true); voiceState.importantAt = now; voiceState.afterImportant = true;
+    // stood up part-way: say so, and where to start again
+    say(t(out.reject && out.reject.why === 'stood' ? 'vRoundMissed' : 'vNotCounted'), true); voiceState.importantAt = now; voiceState.afterImportant = true;
     if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
   }
 

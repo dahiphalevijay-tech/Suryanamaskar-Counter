@@ -34,6 +34,7 @@ export const DEFAULTS = {
   stallMs: 25000,     // no new step for this long abandons the round in progress
   gapResetMs: 5000,   // this long without a usable picture abandons the round in progress
   abandonMs: 1000,    // standing this long in the middle of a round abandons it
+  backDwellMs: 800,   // a pose from earlier in the round held this long takes the round back to that step
 };
 
 // How each of the 12 steps looks, in terms of the measurements below. All are fractions of standing shoulder height.
@@ -202,9 +203,11 @@ export class RepCounter {
     this.upSince = null;
     this.lastStepAt = t;
     this.back = null;
+    this.again = { step: 0, since: 0 };   // an earlier pose being held: the person went back
+    this.deepest = 1;                     // furthest step reached in this round, even if gone back since
   }
 
-  // Follows the person through the 12 steps. Returns 'done', 'abandoned' or null.
+  // Follows the person through the 12 steps, forwards and back. Returns 'done', 'stood', 'stalled' or null.
   _track(f, t, isUp) {
     const o = this.o;
     // A lunge believed too early (before the mountain pose was seen) is taken back when the mountain pose
@@ -224,6 +227,10 @@ export class RepCounter {
       if (j >= 9 && !(this.seen[6] || this.seen[7] || this.seen[8])) continue;
       // mountain pose comes after the floor poses; before them, the same shape is just a deep forward bend
       if (j === 8 && !(this.seen[5] || this.seen[6] || this.seen[7])) continue;
+      // a forward bend straight after the floor poses, with neither mountain pose nor the second lunge, is
+      // standing up out of the round (going back to step 3), not the forward bend near its end. Easy lets it
+      // pass: there a shortened round (no mountain pose, no second lunge) still counts.
+      if (j === 10 && o.mode !== 'easy' && !(this.seen[8] || this.seen[9])) continue;
       if (STEP_RULES[j - 1](f)) { hit = j; break; }
     }
     if (hit) {
@@ -235,15 +242,42 @@ export class RepCounter {
         this.step = hit;
         this.lastStepAt = t;
         this.seen[hit] = true;
+        this.deepest = Math.max(this.deepest, hit);
         this.cand = { step: 0, since: 0 };
         if (hit === 12) return 'done';
       }
     } else this.cand = { step: 0, since: 0 };
 
+    // Going back: a pose from earlier in the round (not the next one) held for a moment. The round follows
+    // the person back to that step, and the steps after it must be done again, in order, before the round
+    // can count; repeating a few poses is fine. Going back to standing (raised arms or prayer) in the middle
+    // of the round means the person stood up and left it.
+    // (still in the current pose = not going back: forward bend, raised arms and lunge come twice in a round)
+    if (!hit && this.step >= 3 && !STEP_RULES[this.step - 1](f)) {
+      let back = 0;
+      for (let j = this.step - 1; j >= 1; j--) {
+        if (j === 8 && !(this.seen[5] || this.seen[6] || this.seen[7])) continue;
+        // feet wide apart is a lunge, even one deep enough to pass for cobra: never a reason to go back
+        if (f.sep > 0.4 && j !== 4 && j !== 9) continue;
+        if (STEP_RULES[j - 1](f)) { back = j; break; }
+      }
+      if (back && !(back <= 2 && this.step >= 10)) {
+        if (this.again.step !== back) this.again = { step: back, since: t };
+        if (t - this.again.since >= o.backDwellMs) {
+          this.again = { step: 0, since: 0 };
+          if (back <= 2) return 'stood';
+          this.step = back;
+          for (let x = back + 1; x <= 12; x++) this.seen[x] = false;
+          this.lastStepAt = t;
+          this.cand = { step: 0, since: 0 };
+        }
+      } else this.again = { step: 0, since: 0 };
+    } else this.again = { step: 0, since: 0 };
+
     // standing still in the middle of a round: the person gave up on it
     if (isUp && this.step > 2 && this.step < 10) {
       if (this.upSince === null) this.upSince = t;
-      if (t - this.upSince >= o.abandonMs) return 'abandoned';
+      if (t - this.upSince >= o.abandonMs) return 'stood';
     } else this.upSince = null;
     // nothing new for a long time: whatever was in progress is over
     if (this.step > 1 && t - this.lastStepAt > o.stallMs) return 'stalled';
@@ -370,8 +404,9 @@ export class RepCounter {
       this._newRound(t);
     } else if (tracked === 'stalled') {
       this._newRound(t);
-    } else if (tracked === 'abandoned') {
-      if (FLOOR_STEPS.some((x) => this.seen[x])) { rejected = true; this.lastRejectMs = t - this.roundStart; this._why('broken'); }
+    } else if (tracked === 'stood') {
+      // stood up part-way: said as a missed round once the person had got as far as the lunge
+      if (this.deepest >= 4) { rejected = true; this.lastRejectMs = t - this.roundStart; this._why('stood'); }
       this._newRound(t);
     }
 
@@ -415,7 +450,7 @@ export class RepCounter {
   }
 
   // Why the last round was not counted: 'missed' (poses not seen), 'quick' (faster than the minimum time)
-  // or 'broken' (the round stopped part-way), with the poses that were not seen.
+  // or 'stood' (the person stood up part-way through), with the poses that were not seen.
   _why(why) {
     this.lastReject = { why, missing: TRACKED_STEPS.filter((x) => !this.seen[x]) };
   }
