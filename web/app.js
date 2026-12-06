@@ -535,8 +535,11 @@ function chantSoon(n, lm) {
   else { voiceState.chantWait = null; chantName(n); }
 }
 function chantName(n) {
+  const forRound = n;
   n += sess ? sess.dayStart || 0 : 0;
   if (mantraFirst12() && n >= 12) return;
+  // remembered, so the same name can be said again if this round is not completed
+  voiceState.chantN = forRound; voiceState.chantAt = performance.now(); voiceState.chantMoved = false;
   const i = ((n % 12) + 12) % 12;
   say([{ lang: 'sa', text: MANTRAS.dev[i], alt: MANTRAS.en[i] }], false);
   const box = $('nameBox');
@@ -562,7 +565,7 @@ function rejectText(r) {
   return t('whyMissed').replace('{list}', list);
 }
 const STAGE_VOICE = { far: 'vFar', near: 'vNear', fwd: 'vFwd', bwd: 'vBwd', stand: 'vStand', turn: 'vTurn', lost: 'vLost' };
-const voiceState = { stage: '', stageAt: 0, target: 0, importantAt: 0, calibSeq: 0, pend: '', pendAt: 0, chantWait: null, prayerOk: false };
+const voiceState = { stage: '', stageAt: 0, target: 0, importantAt: 0, calibSeq: 0, pend: '', pendAt: 0, chantWait: null, prayerOk: false, chantN: null, chantAt: 0, chantMoved: false };
 
 function showError(msg) { const e = $('error'); e.textContent = msg; e.hidden = !msg; }
 // camera refused with "don't ask again": Android won't ask any more, so offer the app's settings page
@@ -684,7 +687,7 @@ async function start() {
   sess = { t: Date.now(), ms: 0, restMs: 0, rejMs: 0, rounds: 0, rej: 0, steps: new Array(12).fill(0), mantra: $('mantra').checked, mantraAll: !mantraFirst12(),
     dayStart: store.get('days', {})[dayKey()] || 0 };
   coach.reset();
-  Object.assign(voiceState, { stage: '', stageAt: 0, target: 0, importantAt: 0, calibSeq: 0, pend: '', pendAt: 0, chantWait: null, prayerOk: false });
+  Object.assign(voiceState, { stage: '', stageAt: 0, target: 0, importantAt: 0, calibSeq: 0, pend: '', pendAt: 0, chantWait: null, prayerOk: false, chantN: null, chantAt: 0, chantMoved: false });
   startedAt = lastSeenAt = lastActiveAt = performance.now(); lastLoopAt = 0; nearSince = 0;
   lastStep = 0;
   followed = null;
@@ -1245,11 +1248,14 @@ function loop(now) {
   const tracking = out.calibrated && out.visible && out.stage !== 'turn';
   if (out.calibSeq !== voiceState.calibSeq && out.calibrated) {
     voiceState.calibSeq = out.calibSeq;
-    voiceState.stage = 'ok'; voiceState.target = 0;
+    // a fresh start (also each new set): the round begins again in prayer pose
+    voiceState.stage = 'ok'; voiceState.target = 0; voiceState.prayerOk = false;
     say(t('begin'), true); voiceState.importantAt = now; voiceState.afterImportant = true;
     if ($('mantra').checked) chantSoon(sessionCount, lm);
   }
   if (!tracking) {
+    // walked off or turned away after the mantra: that round was not done, the name is said again
+    if ((out.stage === 'lost' || out.stage === 'turn') && voiceState.chantN === sessionCount && now - voiceState.chantAt > 3000) voiceState.chantMoved = true;
     const key = STAGE_VOICE[out.stage];
     const every = out.stage === 'lost' ? 20000 : 8000;
     const settled = out.stage !== 'lost' || now - lastSeenAt > 4000;
@@ -1270,11 +1276,19 @@ function loop(now) {
     if (cue === 2 && !voiceState.prayerOk) {
       if (handsLevel(lm) === 'down') cue = 1; else voiceState.prayerOk = true;
     }
+    // The mantra belongs to the round it was said for: if that round was not completed (missed, stood up,
+    // walked off), the same name is said again when the person starts again in prayer pose.
+    if (voiceState.chantN === sessionCount && out.step >= 3) voiceState.chantMoved = true;
+    if (voiceState.chantMoved && out.step === 1 && voiceState.chantN === sessionCount && voiceState.chantWait === null && $('mantra').checked) {
+      voiceState.chantMoved = false; voiceState.chantWait = sessionCount; voiceState.prayerOk = false;
+    }
     // the mantra waits for prayer pose too; it comes before "Raised arms"
     if (voiceState.chantWait !== null && handsLevel(lm) !== 'down') {
       chantName(voiceState.chantWait); voiceState.chantWait = null;
       voiceState.importantAt = now; voiceState.afterImportant = true;
     }
+    // "Raised arms" is not named before the mantra has been said
+    if (cue === 2 && voiceState.chantWait !== null) cue = 1;
     if (out.next !== 2) voiceState.prayerOk = false;
     const cueKey = cue === 1 && out.next === 2 ? -1 : cue;
     // the same line twice within 4 s (the step can flicker at a round's start) is said once
