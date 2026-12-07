@@ -51,7 +51,7 @@ try {
   const base = `http://localhost:${port}/`;
   await p.goto(base);
   // first run: the intro, then the health and safety notice must appear
-  await p.evaluate(() => { localStorage.clear(); localStorage.setItem('introSeen', 'true'); localStorage.setItem('sets', '"2"'); localStorage.setItem('setRounds', '"3"'); localStorage.setItem('setRest', '"10"'); localStorage.setItem('practiceLog', 'true'); });
+  await p.evaluate(() => { localStorage.clear(); localStorage.setItem('introSeen', 'true'); localStorage.setItem('sets', '"2"'); localStorage.setItem('setRounds', '"3"'); localStorage.setItem('setRest', '"10"'); localStorage.setItem('practiceLog', 'true'); localStorage.setItem('mantra', 'true'); });
   await p.reload();
   await p.waitForFunction(() => !document.getElementById('health').hidden, { timeout: 5000 });
   await p.click('#healthOk');
@@ -83,6 +83,9 @@ try {
   assert.ok(log.frames.length > 100, 'log has frames');
   assert.equal(log.events.filter((e) => e[1] === 'count').length, 6, 'log has 6 counts');
   assert.ok(log.events.some((e) => e[1] === 'say'), 'log has spoken lines');
+  // each round's mantra once: six different names, none said twice (no round was missed)
+  const mantras = log.events.filter((e) => e[1] === 'say' && /ॐ/.test(JSON.stringify(e[2]))).map((e) => JSON.stringify(e[2]));
+  assert.ok(mantras.length >= 6, 'mantras said'); assert.equal(new Set(mantras).size, mantras.length, `a mantra was said twice: ${mantras.join(' ')}`);
   await p.evaluate(() => { window.__calls = window.__calls.filter((c) => c[0] !== 'save'); });
 
   // save to a file, wipe, restore it

@@ -1277,9 +1277,10 @@ function loop(now) {
       if (handsLevel(lm) === 'down') cue = 1; else voiceState.prayerOk = true;
     }
     // The mantra belongs to the round it was said for: if that round was not completed (missed, stood up,
-    // walked off), the same name is said again when the person starts again in prayer pose.
+    // walked off), the same name is said again when the person starts again in prayer pose. Not on the
+    // frame a round is counted: the round is back at step 1 there too, and the count says the next name.
     if (voiceState.chantN === sessionCount && out.step >= 3) voiceState.chantMoved = true;
-    if (voiceState.chantMoved && out.step === 1 && voiceState.chantN === sessionCount && voiceState.chantWait === null && $('mantra').checked) {
+    if (voiceState.chantMoved && out.step === 1 && !out.counted && voiceState.chantN === sessionCount && voiceState.chantWait === null && $('mantra').checked) {
       voiceState.chantMoved = false; voiceState.chantWait = sessionCount; voiceState.prayerOk = false;
     }
     // the mantra waits for prayer pose too; it comes before "Raised arms"
