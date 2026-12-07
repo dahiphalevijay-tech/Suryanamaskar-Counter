@@ -13,9 +13,12 @@ const stepFor = (target) => (target < 12 ? 1 : target < 24 ? 2 : 3);
 
 // Begins a plan from what the person has actually been doing lately (or from 3 a day with no history).
 // `need` = on how many days the target must be met before it rises (2, or 3 for a gentler pace).
+// After a long break (last practice more than 7 days ago) it starts at half of that, to climb back up.
 export function startPlan(goal, days, today, need = 2) {
-  const recent = Object.keys(days).filter((k) => k <= today && days[k] > 0).sort().slice(-3).map((k) => days[k]);
-  const avg = recent.length ? Math.round(recent.reduce((a, b) => a + b, 0) / recent.length) : MIN;
+  const keys = Object.keys(days).filter((k) => k <= today && days[k] > 0).sort();
+  const recent = keys.slice(-3).map((k) => days[k]);
+  let avg = recent.length ? Math.round(recent.reduce((a, b) => a + b, 0) / recent.length) : MIN;
+  if (keys.length && keys[keys.length - 1] < shift(today, -7)) avg = Math.ceil(avg / 2);
   return { goal, target: Math.max(MIN, Math.min(goal, avg)), since: today, lastEval: today, need };
 }
 

@@ -11,6 +11,13 @@ test('a new plan starts at 3 with no history, or at the recent average', () => {
   assert.equal(startPlan(12, { [day(1)]: 40 }, day(2)).target, 12);
 });
 
+test('after a break of more than a week the plan starts at half the old level', () => {
+  const old = { [day(1)]: 24, [day(2)]: 24, [day(3)]: 24 };
+  assert.equal(startPlan(54, old, day(10)).target, 24);   // last practice 7 days ago: as before
+  assert.equal(startPlan(54, old, day(11)).target, 12);   // 8 days ago: half
+  assert.equal(startPlan(54, { [day(1)]: 4 }, day(20)).target, 3);   // never below 3
+});
+
 test('the target rises only after it was met on two days, and at most once a day', () => {
   let p = startPlan(24, {}, day(1));
   const days = { [day(1)]: 3 };
