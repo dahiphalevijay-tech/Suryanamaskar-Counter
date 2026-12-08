@@ -26,7 +26,7 @@ jobs:
         with:
           node-version: 22
       - name: Run counting tests
-        run: node tests/counter.test.mjs && node tests/stats.test.mjs && node tests/person.test.mjs && node tests/plan.test.mjs && node tests/speech.test.mjs && node tests/form.test.mjs && node tests/i18n.test.mjs && node tests/bodies.test.mjs
+        run: node tests/counter.test.mjs && node tests/stats.test.mjs && node tests/person.test.mjs && node tests/plan.test.mjs && node tests/speech.test.mjs && node tests/form.test.mjs && node tests/i18n.test.mjs && node tests/bodies.test.mjs && node tests/streak.test.mjs
       # the whole app in Chrome with a scripted person: start, 2 sets, rest, finish, save, restore
       - name: Practice test in a browser
         run: |

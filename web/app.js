@@ -9,7 +9,7 @@ import { poseLine, missedLine, setDoneLine, setNextLine } from './speech.js';
 
 const sunrisePhoto = new Image(); sunrisePhoto.src = './img/sunrise.jpg';
 const guidePhoto = new Image(); guidePhoto.src = './img/guide.jpg';
-import { dayKey, kcalFor, bmi, summarize, kcalSince, mergeProgress, healthyWeight } from './stats.js';
+import { dayKey, kcalFor, bmi, summarize, kcalSince, mergeProgress, healthyWeight, currentStreakOf, bestStreak, monthDays } from './stats.js';
 import { startPlan, evaluatePlan, todayPlan, splitSets, suggestPlan } from './plan.js';
 
 // Where feedback emails go. The Send feedback button stays hidden until this is filled in.
@@ -293,9 +293,9 @@ function drawSunrise(svg, { count, label, lit, streak }) {
   n.textContent = count;
   const l = el('text', { x: 150, y: cy - 12, 'text-anchor': 'middle', 'font-size': 13, fill: '#6B3417' });
   l.textContent = label;
-  if (streak > 1) {
+  if (streak) {
     const st = el('text', { x: 284, y: 24, 'text-anchor': 'end', 'font-size': 13, 'font-weight': 700, fill: '#FFFFFF' });
-    st.textContent = t('streakDays').replace('{n}', streak);
+    st.textContent = streak;
   }
   svg.setAttribute('aria-label', `${count} ${label}`);
 }
@@ -303,7 +303,7 @@ function drawHomeSun(days, today) {
   const p = planToday(days);
   const goal = p ? p.target : Number($('target').value);
   const lit = goal ? Math.min(12, Math.floor((12 * today) / goal)) : Math.min(12, today);
-  drawSunrise($('sunrise'), { count: today, label: goal ? t('ofToday').replace('{n}', goal) : t('today'), lit, streak: currentStreak() });
+  drawSunrise($('sunrise'), { count: today, label: goal ? t('ofToday').replace('{n}', goal) : t('today'), lit, streak: progressLine() });
 }
 
 // ---------- tabs ----------
@@ -796,17 +796,19 @@ function sessionStats(sn) {
   if (sn.kcal) out.push({ label: t('iKcal'), value: `${Math.round(sn.kcal)} ${t('kcal')}` });
   return out;
 }
-function currentStreak() {
-  const days = store.get('days', {});
-  let streak = 0;
-  const d = new Date();
-  if (!days[dayKey(d)]) d.setDate(d.getDate() - 1);
-  while (days[dayKey(d)] > 0) { streak += 1; d.setDate(d.getDate() - 1); }
-  return streak;
+// Practice days in the current streak; one rest day a week does not break it (see stats.js).
+function currentStreak() { return currentStreakOf(store.get('days', {})).n; }
+// The short line for the home sun and the share card: the streak from 3 days on, otherwise the days
+// practised this month, which one missed day barely changes.
+function progressLine() {
+  const days = store.get('days', {}), streak = currentStreakOf(days).n, month = monthDays(days);
+  if (streak >= 3) return t('streakDays').replace('{n}', streak);
+  if (month >= 2) return t('monthDays').replace('{n}', month);
+  return '';
 }
 function showDone(sn) {
   doneSession = sn;
-  drawSunrise($('doneSun'), { count: sn.n, label: t('iTotal'), lit: 12, streak: currentStreak() });
+  drawSunrise($('doneSun'), { count: sn.n, label: t('iTotal'), lit: 12, streak: progressLine() });
   const box = $('doneStats');
   box.textContent = '';
   const rows = sessionStats(sn);
@@ -851,7 +853,7 @@ function buildShareCard(sn) {
   drawShareCard(card, {
     app: t('appName'), count: sn.n, label: t('iTotal'),
     date: new Date(sn.t).toLocaleDateString(SPEECH_LANG[lang], { day: 'numeric', month: 'long', year: 'numeric' }),
-    stats, streakText: sn.milestone ? milestoneText(sn.milestone) : streak > 1 ? t('streakDays').replace('{n}', streak) : '',
+    stats, streakText: sn.milestone ? milestoneText(sn.milestone) : progressLine(),
   }, sunrisePhoto);
   return card;
 }
@@ -869,7 +871,7 @@ function buildDayCard() {
   drawShareCard($('shareCard'), {
     app: t('appName'), count: today, label: t('iTotal'),
     date: new Date().toLocaleDateString(SPEECH_LANG[lang], { day: 'numeric', month: 'long', year: 'numeric' }),
-    stats, streakText: today >= 108 && reached.length ? milestoneText('day108') : streak > 1 ? t('streakDays').replace('{n}', streak) : '',
+    stats, streakText: today >= 108 && reached.length ? milestoneText('day108') : progressLine(),
   }, sunrisePhoto);
   return { card: $('shareCard'), today };
 }
@@ -951,10 +953,15 @@ function renderMilestones(days, today) {
       : t('msAboutDays').replace('{n}', next.daysTo).replace('{p}', Math.round(pace));
   }
   // streak card
-  $('streakCard').hidden = streak < 2;
-  $('streakBig').textContent = t('streakDays').replace('{n}', streak);
-  $('streakLine').textContent = !today ? t('streakKeep')
+  // streak card: the streak from 3 days on, otherwise the days this month; the best streak stays on show
+  const sInfo = currentStreakOf(days), month = monthDays(days), best = bestStreak(days);
+  $('streakCard').hidden = streak < 3 && month < 2;
+  $('streakBig').textContent = streak >= 3 ? t('streakDays').replace('{n}', streak) : t('monthDays').replace('{n}', month);
+  $('streakLine').textContent = streak < 3 ? t(best >= 3 ? 'streakNew' : 'streakKeep')
+    : !today ? t(sInfo.restYesterday ? 'streakRested' : 'streakKeep')
     : next && next.id.startsWith('streak') ? moreDays(next.daysTo) + ` · ${milestoneLabel(next.id)}` : t('streakGood');
+  $('streakBest').hidden = !(best >= 3 && best > streak);
+  $('streakBest').textContent = t('streakBest').replace('{n}', best);
 }
 const moreDays = (n) => (n === 1 ? t('msMoreDay') : t('msMoreDays').replace('{n}', n));
 const milestoneLabel = (id) => {
@@ -1878,8 +1885,11 @@ function syncReminder() {
   $('remindNote').hidden = !$('remind').checked;
   $('remindNote').textContent = t(p ? 'remNotePlan' : 'remNote');
   const [hh, mm] = ($('remindTime').value || '06:00').split(':').map(Number);
-  const streak = currentStreak();
-  const text = streak > 1 ? t('remStreak').replace('{n}', streak) : t('remText');
+  const allDays = store.get('days', {});
+  const streak = currentStreak(), month = monthDays(allDays), ever = Object.values(allDays).some((v) => v > 0);
+  const text = streak >= 3 ? t('remStreak').replace('{n}', streak)
+    : month >= 2 ? t('remMonth').replace('{n}', month)
+    : ever ? t('remBack') : t('remText');
   let doneDay = lastPractisedDay(), partDay = '', partText = '';
   if (p) {
     doneDay = p.remaining ? '' : dayKey();

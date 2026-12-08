@@ -311,3 +311,5 @@ h2.with-info { display:flex; align-items:center; gap:6px; }
 #settings { overscroll-behavior:contain; }
 #settings details.group { contain:layout paint; }
 body.in-settings > main, body.in-settings > header, body.in-settings > nav { visibility:hidden; }
+
+.streak-card .streak-best { display:block; margin-top:2px; font-size:13px; font-weight:700; color:#13706F; }

@@ -115,3 +115,43 @@ export function healthyWeight(heightCm) {
   if (!(m >= 0.9 && m <= 2.3)) return null;
   return { low: Math.round(18.5 * m * m), high: Math.round(24.9 * m * m) };
 }
+
+// Streaks with one rest day a week: a missed day between two practice days keeps the streak, as long as
+// rest days in the same streak are at least 7 days apart. Rest days do not add to the number; today, if
+// not practised yet, is still open and does not break anything.
+// Returns { n: practice days in the streak, restYesterday: whether yesterday was taken as a rest day }.
+export function streakEndingAt(days, end, now = new Date()) {
+  const d = new Date(end);
+  const isToday = dayKey(d) === dayKey(now);
+  if (isToday && !(days[dayKey(d)] > 0)) d.setDate(d.getDate() - 1);
+  let n = 0, lastRest = null, restYesterday = false;
+  const yKey = (() => { const y = new Date(now); y.setDate(y.getDate() - 1); return dayKey(y); })();
+  for (;;) {
+    const k = dayKey(d);
+    if (days[k] > 0) { n += 1; d.setDate(d.getDate() - 1); continue; }
+    const before = new Date(d); before.setDate(before.getDate() - 1);
+    const restOk = n > 0 || isToday;   // a rest day sits after a practice day (or is yesterday, with today open)
+    if (restOk && days[dayKey(before)] > 0 && (lastRest === null || (lastRest - d) / 864e5 >= 7)) {
+      lastRest = new Date(d); if (k === yKey) restYesterday = true;
+      d.setDate(d.getDate() - 1); continue;
+    }
+    break;
+  }
+  return { n, restYesterday };
+}
+export const currentStreakOf = (days, now = new Date()) => streakEndingAt(days, now, now);
+// The longest streak ever (same rule), so one missed day never wipes out the record.
+export function bestStreak(days, now = new Date()) {
+  let best = 0;
+  for (const k of Object.keys(days)) {
+    if (!(days[k] > 0)) continue;
+    const [y, m, dd] = k.split('-').map(Number);
+    best = Math.max(best, streakEndingAt(days, new Date(y, m - 1, dd), now).n);
+  }
+  return best;
+}
+// Days practised in the current calendar month.
+export function monthDays(days, now = new Date()) {
+  const pre = dayKey(now).slice(0, 8);
+  return Object.keys(days).filter((k) => k.startsWith(pre) && days[k] > 0).length;
+}
