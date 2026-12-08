@@ -421,7 +421,7 @@ let sessionTarget = 0;      // rounds aimed for in this practice (0 = none)
 let plog = null, logLastAt = 0;   // practice log (testing), see logStart()
 let targetSaid = false;     // "target done" said once, even if the count passes the target
 let sets = null;            // { n, per, restMs, restUntil, said10 } when practising in sets
-let finishAt = 0;
+let finishAt = 0, waitSaidAt = 0;
 let nearSince = 0;
 const NEAR_LIMIT = 180000;
 // at least three body points seen clearly: a person is in front of the camera, even if not in full view
@@ -691,7 +691,7 @@ async function start() {
   startedAt = lastSeenAt = lastActiveAt = performance.now(); lastLoopAt = 0; nearSince = 0;
   lastStep = 0;
   followed = null;
-  finishAt = 0;
+  finishAt = 0; waitSaidAt = 0;
   light = 128; lightAt = 0; darkSince = 0; darkSaid = false;
   const nSets = Number($('sets').value);
   const plan = planToday();
@@ -1315,7 +1315,14 @@ function loop(now) {
     if (!nearSince) nearSince = now;
     if (now - nearSince < NEAR_LIMIT) { lastSeenAt = Math.max(lastSeenAt, now); lastActiveAt = Math.max(lastActiveAt, now); }
   } else nearSince = 0;
-  if ($('autoFinish').checked && sessionCount > 0 && now > graceUntil && (now - lastSeenAt > 10000 || now - lastActiveAt > 45000)) { stop(true); return; }
+  // While a set or the day's target is still unfinished, the app is patient: catching breath before a
+  // set, drinking water. A gentle reminder after 45 s of standing and then every minute; the practice ends
+  // only after 3 minutes of standing still or a minute out of view. Once all is done, it ends quickly.
+  const waiting = sessionTarget > 0 && sessionCount < sessionTarget;
+  if (waiting && out.visible && now - lastActiveAt > 45000 && now - Math.max(waitSaidAt, lastActiveAt + 45000 - 60000) >= 60000 && !finishAt) {
+    waitSaidAt = now; say(t('vReady'), true);
+  }
+  if ($('autoFinish').checked && sessionCount > 0 && now > graceUntil && (now - lastSeenAt > (waiting ? 60000 : 10000) || now - lastActiveAt > (waiting ? 180000 : 45000))) { stop(true); return; }
   // started but never practised (phone left on, person walked off): close after a minute with
   // nobody in view, or three minutes with no pose, so the camera does not run on
   if ($('autoFinish').checked && sessionCount === 0 && now > graceUntil && (now - lastSeenAt > 60000 || now - lastActiveAt > 180000)) { stop(false); return; }
