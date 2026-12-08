@@ -699,7 +699,7 @@ async function start() {
   if (nSets) {
     // sizes of the sets: shared out from what is left of today's plan, otherwise the chosen rounds per set
     const left = plan ? plan.remaining : targetLeft();
-    const sizes = left ? splitSets(left, nSets) : new Array(nSets).fill(Number($('setRounds').value));
+    const sizes = left ? splitSets(left, nSets) : new Array(nSets).fill(Number($('setRounds').value) || 5);   // 5 if the stored value is not a choice
     let sum = 0;
     sets = { ends: sizes.map((n) => (sum += n)), restMs: Number($('setRest').value) * 1000, restUntil: 0, said10: false, next: 0 };
   }
@@ -957,7 +957,7 @@ function renderMilestones(days, today) {
   const sInfo = currentStreakOf(days), month = monthDays(days), best = bestStreak(days);
   $('streakCard').hidden = streak < 3 && month < 2;
   $('streakBig').textContent = streak >= 3 ? t('streakDays').replace('{n}', streak) : t('monthDays').replace('{n}', month);
-  $('streakLine').textContent = streak < 3 ? t(best >= 3 ? 'streakNew' : 'streakKeep')
+  $('streakLine').textContent = streak < 3 ? t(today ? 'streakGood' : best >= 3 ? 'streakNew' : 'streakKeep')
     : !today ? t(sInfo.restYesterday ? 'streakRested' : 'streakKeep')
     : next && next.id.startsWith('streak') ? moreDays(next.daysTo) + ` · ${milestoneLabel(next.id)}` : t('streakGood');
   $('streakBest').hidden = !(best >= 3 && best > streak);
