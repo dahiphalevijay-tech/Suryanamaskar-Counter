@@ -155,3 +155,29 @@ export function monthDays(days, now = new Date()) {
   const pre = dayKey(now).slice(0, 8);
   return Object.keys(days).filter((k) => k.startsWith(pre) && days[k] > 0).length;
 }
+
+// Rath Saptami (Magha Shukla Saptami), the day of Surya: the 108 Suryanamaskar challenge.
+// Dates from the panchang (drikpanchang.com); add more as the years come.
+export const RATH_DAYS = ['2027-02-13', '2028-02-03', '2029-01-22'];
+// The next Rath Saptami from today (today included): { day, daysTo } or null.
+export function nextRath(now = new Date()) {
+  const today = dayKey(now);
+  const day = RATH_DAYS.find((d) => d >= today);
+  if (!day) return null;
+  const [y, m, dd] = day.split('-').map(Number);
+  const t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return { day, daysTo: Math.round((new Date(y, m - 1, dd) - t0) / 864e5) };
+}
+// The most done on any Rath Saptami so far (for the badge).
+export const rathBest = (days) => Math.max(0, ...RATH_DAYS.map((d) => days[d] || 0));
+
+// This week, Monday to Sunday: days practised and rounds, and the Sunday it ends on.
+export function weekSummary(days, now = new Date()) {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const back = (d.getDay() + 6) % 7;   // days since Monday
+  const mon = new Date(d); mon.setDate(d.getDate() - back);
+  let n = 0, dd = 0;
+  for (let i = 0; i < 7; i++) { const x = new Date(mon); x.setDate(mon.getDate() + i); const v = days[dayKey(x)] || 0; if (v > 0) { n += v; dd += 1; } }
+  const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+  return { days: dd, rounds: n, end: dayKey(sun) };
+}

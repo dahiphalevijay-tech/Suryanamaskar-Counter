@@ -538,6 +538,40 @@ public class MainActivity extends Activity {
             setReminder(enabled, hour, minute, title, text, lastDay);
         }
 
+        /** A special day (Rath Saptami): that morning's reminder says this instead. */
+        @JavascriptInterface
+        public void setSpecialDay(String day, String text) {
+            getSharedPreferences(ReminderReceiver.PREFS, MODE_PRIVATE).edit()
+                    .putString("specialDay", day == null ? "" : day).putString("specialText", text == null ? "" : text).apply();
+        }
+
+        /** The Sunday evening summary: on or off, and the text for the week ending on weekEnd (ask: request the notification permission). */
+        @JavascriptInterface
+        public void setWeekly(final boolean enabled, String title, String text, String weekEnd, String noneText, final boolean ask) {
+            getSharedPreferences(ReminderReceiver.PREFS, MODE_PRIVATE).edit()
+                    .putBoolean("weekly", enabled).putString("weekTitle", title == null ? "" : title)
+                    .putString("weekText", text == null ? "" : text).putString("weekEnd", weekEnd == null ? "" : weekEnd)
+                    .putString("weekNone", noneText == null ? "" : noneText).apply();
+            runOnUiThread(() -> {
+                // asked only when the person switches it on, not on every start (it is on by default)
+                if (ask && enabled && Build.VERSION.SDK_INT >= 33
+                        && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2);
+                }
+                ReminderReceiver.scheduleWeekly(MainActivity.this);
+            });
+        }
+
+        /** The home-screen widget's numbers, redrawn at once. */
+        @JavascriptInterface
+        public void widgetUpdate(String day, int count, int goal, String label, String line, String todayWord) {
+            getSharedPreferences(SunWidget.PREFS, MODE_PRIVATE).edit()
+                    .putString("day", day == null ? "" : day).putInt("count", count).putInt("goal", goal)
+                    .putString("label", label == null ? "" : label).putString("line", line == null ? "" : line)
+                    .putString("todayWord", todayWord == null ? "" : todayWord).apply();
+            SunWidget.refresh(MainActivity.this);
+        }
+
         /** Switches the daily reminder on or off and stores what it should say. */
         @JavascriptInterface
         public void setReminder(final boolean enabled, final int hour, final int minute,

@@ -23,3 +23,14 @@ assert.equal(currentStreakOf(days(1, 2, 3), now(6)).n, 0);
 assert.equal(bestStreak(days(1, 2, 3, 4, 5, 6, 7, 10, 11), now(11)), 7);
 assert.equal(monthDays({ ...days(1, 2, 9), '2026-11-30': 12 }, now(9)), 3);
 console.log('streak tests passed');
+
+import { nextRath, rathBest, weekSummary } from '../web/stats.js';
+assert.deepEqual(nextRath(new Date(2026, 11, 9)), { day: '2027-02-13', daysTo: 66 });
+assert.deepEqual(nextRath(new Date(2027, 1, 13, 20)), { day: '2027-02-13', daysTo: 0 });
+assert.equal(nextRath(new Date(2027, 1, 14)).day, '2028-02-03');
+assert.equal(rathBest({ '2027-02-13': 108, '2027-02-12': 200 }), 108);
+// Wed 9 Dec 2026: week Mon 7 to Sun 13
+assert.deepEqual(weekSummary({ '2026-12-06': 24, '2026-12-07': 24, '2026-12-08': 12, '2026-12-14': 5 }, new Date(2026, 11, 9)), { days: 2, rounds: 36, end: '2026-12-13' });
+// on a Sunday the week ends today
+assert.equal(weekSummary({}, new Date(2026, 11, 13)).end, '2026-12-13');
+console.log('rath and week tests passed');

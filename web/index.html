@@ -28,6 +28,7 @@
       <button class="share-day" id="shareDay" hidden><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 14v5h14v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-t="shareDay">Share today</span></button>
       <p class="summary" id="lastSummary" hidden></p>
       <button class="summary plan" id="planLine" hidden></button>
+      <button class="rath-card" id="rathCard" hidden><span class="rath-sun" aria-hidden="true"></span><span class="rath-txt"><b id="rathTitle"></b><small id="rathSub"></small><i class="rath-bar"><i id="rathFill"></i></i></span></button>
       <div class="summary backup" id="backupCard" hidden><b data-t="backupTitle">Keep a copy of your progress</b><span data-t="backupText"></span><span class="row-btns"><button id="backupNow" data-t="backupNow">Save now</button><button class="link-btn" id="backupLater" data-t="backupLater">Later</button></span></div>
       <button class="link-btn" id="setPlan" data-t="setPlan" hidden>Set a daily plan</button>
       <label class="row" id="targetRow"><span data-t="target">Target</span>
@@ -101,6 +102,7 @@
     <label class="row"><span data-t="speed">Speed</span>
       <select id="speed"><option value="0.5" data-t="slow">Slow</option><option value="1" selected data-t="normal">Normal</option><option value="1.8" data-t="fast">Fast</option></select>
     </label>
+    <button id="guidedOpen" class="guided-btn"><span class="g-ico" aria-hidden="true"></span><span><b data-t="gOpen">Practise with me</b><small data-t="gOpenSub">No camera: follow the guide at a steady pace</small></span></button>
     <h2 data-t="names">12 names of Surya</h2>
     <ol class="names" id="names"></ol>
     <p class="note" data-t="namesNote"></p>
@@ -153,6 +155,21 @@
   <button data-tab="learn" data-t="learn">Learn</button>
   <button data-tab="progress" data-t="progress">Progress</button>
 </nav>
+<div id="guided" class="sheet settings guided" hidden>
+  <div class="sheet-bar"><button id="gBack" class="icon-btn" aria-label="Back"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h2 data-t="gOpen">Practise with me</h2></div>
+  <div class="sheet-body">
+    <canvas id="gAnim" width="640" height="420"></canvas>
+    <div class="pose-name"><span id="gStepNo">1</span><div><strong id="gPose"></strong><small id="gRound"></small></div><em id="gBreath"></em></div>
+    <div id="gSetup">
+      <p class="note" data-t="gIntro">No camera needed. The guide leads each pose with the voice, at a steady pace. These rounds are not added to your count: only the camera practice counts rounds.</p>
+      <label class="row"><span data-t="gRounds">Rounds</span><select id="gRoundsSel"><option>3</option><option selected>6</option><option>12</option><option>24</option></select></label>
+      <label class="row"><span data-t="gPace">Pace</span><select id="gPaceSel"><option value="slow" data-t="slow">Slow</option><option value="normal" selected data-t="normal">Normal</option></select></label>
+      <button id="gStart" class="primary" data-t="gStart">Begin</button>
+    </div>
+    <div id="gRun" class="controls" hidden><button id="gPause" class="primary" data-t="pause">Pause</button><button id="gStop" data-t="stop">Finish</button></div>
+    <div id="gDone" class="summary" hidden><b id="gDoneTitle"></b><span data-t="gNotCounted"></span></div>
+  </div>
+</div>
 <div id="settings" class="sheet settings" hidden>
   <div class="sheet-bar"><button id="settingsBack" class="icon-btn" aria-label="Back"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h2 data-t="settings">Settings</h2></div>
   <div class="sheet-body">
@@ -192,6 +209,7 @@
     <label class="row" id="remindRow" hidden><span data-t="remind">Daily reminder</span><input type="checkbox" id="remind"></label>
     <label class="row" id="remindTimeRow" hidden><span data-t="remindTime">Reminder time</span><input type="time" id="remindTime" value="06:00"></label>
     <p class="note" id="remindNote" hidden></p>
+    <label class="row" id="weeklyRow" hidden><span data-t="weekly">Sunday evening summary of the week</span><input type="checkbox" id="weekly" checked></label>
     </details>
     <details class="group" id="grp-gCamera"><summary><span data-t="gCamera"></span></summary>
     <label class="row"><span data-t="camera">Camera</span>

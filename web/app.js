@@ -9,7 +9,7 @@ import { poseLine, missedLine, setDoneLine, setNextLine } from './speech.js';
 
 const sunrisePhoto = new Image(); sunrisePhoto.src = './img/sunrise.jpg';
 const guidePhoto = new Image(); guidePhoto.src = './img/guide.jpg';
-import { dayKey, kcalFor, bmi, summarize, kcalSince, mergeProgress, healthyWeight, currentStreakOf, bestStreak, monthDays } from './stats.js';
+import { dayKey, kcalFor, bmi, summarize, kcalSince, mergeProgress, healthyWeight, currentStreakOf, bestStreak, monthDays, nextRath, rathBest, weekSummary } from './stats.js';
 import { startPlan, evaluatePlan, todayPlan, splitSets, suggestPlan } from './plan.js';
 
 // Where feedback emails go. The Send feedback button stays hidden until this is filled in.
@@ -303,8 +303,36 @@ function drawHomeSun(days, today) {
   const p = planToday(days);
   const goal = p ? p.target : Number($('target').value);
   const lit = goal ? Math.min(12, Math.floor((12 * today) / goal)) : Math.min(12, today);
-  drawSunrise($('sunrise'), { count: today, label: goal ? t('ofToday').replace('{n}', goal) : t('today'), lit, streak: progressLine() });
+  const label = goal ? t('ofToday').replace('{n}', goal) : t('today');
+  drawSunrise($('sunrise'), { count: today, label, lit, streak: progressLine() });
+  renderRath(days, today);
+  // the home-screen widget shows the same sun
+  try { if (window.AndroidBridge && window.AndroidBridge.widgetUpdate) window.AndroidBridge.widgetUpdate(dayKey(), today, goal || 0, label, progressLine(), t('today')); } catch (e) { console.error(e); }
 }
+// Rath Saptami, the day of Surya: a countdown from 70 days before, then the 108 challenge on the day.
+function renderRath(days, today) {
+  const r = nextRath();
+  const card = $('rathCard');
+  card.hidden = !r || r.daysTo > 70;
+  if (card.hidden) return;
+  const best = Math.max(0, ...Object.values(days));
+  card.classList.toggle('today', r.daysTo === 0);
+  if (r.daysTo > 0) {
+    $('rathTitle').textContent = r.daysTo === 1 ? t('rathTomorrow') : t('rathSoon').replace('{n}', r.daysTo);
+    $('rathSub').textContent = best >= 108 ? t('rathReady') : t('rathBest').replace('{n}', best);
+    $('rathFill').style.width = `${Math.min(100, (best / 108) * 100)}%`;
+  } else {
+    $('rathTitle').textContent = today >= 108 ? t('rathDone') : t('rathToday');
+    $('rathSub').textContent = today >= 108 ? t('rathDoneSub') : t('rathTodaySub').replace('{n}', today) + (Number($('target').value) === 108 ? '' : ` · ${t('rathSet')}`);
+    $('rathFill').style.width = `${Math.min(100, (today / 108) * 100)}%`;
+  }
+}
+$('rathCard').addEventListener('click', () => {
+  const r = nextRath();
+  if (!r || r.daysTo !== 0 || Number($('target').value) === 108) return;
+  $('target').value = '108'; $('target').dispatchEvent(new Event('change'));
+  renderProgress();
+});
 
 // ---------- tabs ----------
 document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => {
@@ -368,7 +396,7 @@ function showPose(i) {
 // the loop stops, so the phone does no hidden drawing work.
 let animOn = false, animDrawn = -1, shownStep = -1;
 // stopped too while Settings covers the screen: hidden redrawing there made Settings scroll slowly
-const learnShown = () => $('tab-learn').classList.contains('active') && !running && $('settings').hidden;
+const learnShown = () => $('tab-learn').classList.contains('active') && !running && $('settings').hidden && $('guided').hidden;
 function animLoop(now) {
   if (!learnShown()) { animOn = false; return; }
   // the frame time can be a little earlier than the moment the loop was started: never step backwards
@@ -391,6 +419,104 @@ function startAnim() {
   animOn = true; animDrawn = -1; shownStep = -1; lastFrame = performance.now();
   requestAnimationFrame(animLoop);
 }
+// ---------- practise with me: the guide leads, no camera ----------
+// The figure and the voice go through the rounds at a steady pace, with the mantra at the start of
+// each round (when switched on) and the round number at the end. Nothing is counted: only the camera
+// practice adds rounds to progress.
+const G = { on: false, paused: false, round: 0, k: 0, phase: '', at: 0, pausedAt: 0, rounds: 6, slow: false, started: 0, raf: 0 };
+const wctx = $('gAnim').getContext('2d');
+const gTimes = () => ({ move: G.slow ? 1500 : 1000, hold: G.round === 0 ? (G.slow ? 4200 : 3400) : (G.slow ? 3000 : 1900), chant: 3800, count: 1500 });
+function gShow(k) {
+  const info = POSE_INFO[k];
+  $('gStepNo').textContent = k + 1;
+  $('gPose').textContent = lang === 'en' ? info.en : `${info.dev} · ${info.sa}`;
+  $('gRound').textContent = t('gRoundOf').replace('{n}', Math.min(G.round + 1, G.rounds)).replace('{m}', G.rounds);
+  $('gBreath').textContent = t(info.breath);
+  $('gBreath').className = 'br-' + info.breath;
+}
+function gPhase(phase, now) {
+  G.phase = phase; G.at = now;
+  if (phase === 'start') {             // in prayer pose: the first round names the pose, then the mantra
+    G.k = 0; gShow(0);
+    if (G.round === 0) say(poseLine(STR, lang, POSE_INFO[0], false), true);
+    if ($('mantra').checked && !(mantraFirst12() && G.round >= 12)) {
+      const i = G.round % 12;
+      say([{ lang: 'sa', text: MANTRAS.dev[i], alt: MANTRAS.en[i] }], G.round !== 0);
+    }
+  } else if (phase === 'move') {
+    gShow(G.k);
+    say(poseLine(STR, lang, POSE_INFO[G.k], G.round > 0), true);
+  } else if (phase === 'count') {
+    say(String(G.round + 1), true);
+  }
+}
+function gLoop(now) {
+  if (!G.on) return;
+  G.raf = requestAnimationFrame(gLoop);
+  if (G.paused) return;
+  const T = gTimes(), el = now - G.at;
+  let pose = POSES[G.k];
+  if (G.phase === 'start') {
+    pose = POSES[0];
+    const wait = G.round === 0 ? T.hold : 0;
+    if (el > wait + ($('mantra').checked && !(mantraFirst12() && G.round >= 12) ? T.chant : 600) && !clips.busy) { G.k = 1; gPhase('move', now); }
+  } else if (G.phase === 'move') {
+    pose = lerpPose(POSES[G.k - 1], POSES[G.k], Math.min(1, el / T.move));
+    if (el >= T.move) gPhase('hold', now);
+  } else if (G.phase === 'hold') {
+    if (el >= T.hold) {
+      if (G.k < 11) { G.k += 1; gPhase('move', now); }
+      else gPhase('count', now);
+    }
+  } else if (G.phase === 'count') {
+    pose = POSES[0];
+    if (el >= T.count) {
+      G.round += 1;
+      if (G.round >= G.rounds) { gFinish(); return; }
+      gPhase('start', now);
+    }
+  }
+  drawFigure(wctx, pose, $('gAnim').width, $('gAnim').height, '#2BA8A3');
+}
+function gStart() {
+  G.rounds = Number($('gRoundsSel').value) || 6; G.slow = $('gPaceSel').value === 'slow';
+  G.on = true; G.paused = false; G.round = 0; G.started = Date.now();
+  $('gSetup').hidden = true; $('gRun').hidden = false; $('gDone').hidden = true;
+  $('gPause').textContent = t('pause');
+  say(t('begin'), true);
+  gPhase('start', performance.now() + 1200);   // a moment for "Begin" before the first words
+  G.raf = requestAnimationFrame(gLoop);
+}
+function gEndVoice() { try { clips.stop(); stopPhoneVoice(); } catch { /* nothing playing */ } }
+function gFinish() {
+  const done = G.round, min = Math.max(1, Math.round((Date.now() - G.started) / 60000));
+  G.on = false; cancelAnimationFrame(G.raf);
+  $('gRun').hidden = true; $('gSetup').hidden = false; $('gDone').hidden = !done;
+  $('gDoneTitle').textContent = t('gDoneTitle').replace('{n}', done).replace('{m}', min);
+  if (done) say(t('vFinished'), true); else gEndVoice();
+  drawFigure(wctx, POSES[0], $('gAnim').width, $('gAnim').height, '#2BA8A3'); gShow(0);
+}
+function openGuided() {
+  $('guided').hidden = false; setBackWanted(true);
+  $('gSetup').hidden = false; $('gRun').hidden = true; $('gDone').hidden = true;
+  G.round = 0; gShow(0);
+  drawFigure(wctx, POSES[0], $('gAnim').width, $('gAnim').height, '#2BA8A3');
+}
+function closeGuided() {
+  if (G.on) { G.on = false; cancelAnimationFrame(G.raf); gEndVoice(); }
+  $('guided').hidden = true; setBackWanted(false);
+  startAnim();
+}
+$('guidedOpen').addEventListener('click', openGuided);
+$('gBack').addEventListener('click', closeGuided);
+$('gStart').addEventListener('click', gStart);
+$('gStop').addEventListener('click', () => { gEndVoice(); gFinish(); });
+$('gPause').addEventListener('click', () => {
+  const now = performance.now();
+  G.paused = !G.paused;
+  if (G.paused) { G.pausedAt = now; gEndVoice(); } else G.at += now - G.pausedAt;   // the step carries on where it stopped
+  $('gPause').textContent = t(G.paused ? 'play' : 'pause');
+});
 $('play').addEventListener('click', () => { playing = !playing; $('play').textContent = t(playing ? 'pause' : 'play'); });
 $('prev').addEventListener('click', () => { playing = false; $('play').textContent = t('play'); animPos = ((Math.floor(animPos) + 11) % 12) + 0.99; });
 $('next').addEventListener('click', () => { playing = false; $('play').textContent = t('play'); animPos = ((Math.floor(animPos) + 1) % 12) + 0.99; });
@@ -937,7 +1063,7 @@ function renderMilestones(days, today) {
   const pace = Math.max(1, recent.reduce((a, [, v]) => a + v, 0) / 14);
   let next = null;
   for (const [id] of MILESTONES) {
-    if (reached.includes(id) || id.startsWith('day')) continue;
+    if (reached.includes(id) || id.startsWith('day') || id.startsWith('rath')) continue;
     const n = Number(id.replace(/\D/g, ''));
     const have = id.startsWith('streak') ? streak : total;
     const daysTo = id.startsWith('streak') ? n - streak : Math.ceil((n - total) / pace);
@@ -966,6 +1092,7 @@ function renderMilestones(days, today) {
 const moreDays = (n) => (n === 1 ? t('msMoreDay') : t('msMoreDays').replace('{n}', n));
 const milestoneLabel = (id) => {
   const n = Number(id.replace(/\D/g, '')).toLocaleString('en-IN');
+  if (id.startsWith('rath')) return t('msLblRath');
   return t(id.startsWith('streak') ? 'msLblStreak' : id.startsWith('day') ? 'msLblDay' : 'msLblTotal').replace('{n}', n);
 };
 
@@ -975,17 +1102,18 @@ const milestoneLabel = (id) => {
 const MILESTONES = [
   ['total108', (m) => m.total >= 108], ['streak7', (m) => m.streak >= 7], ['streak21', (m) => m.streak >= 21],
   ['day108', (m) => m.today >= 108], ['total1008', (m) => m.total >= 1008], ['streak108', (m) => m.streak >= 108],
-  ['total10008', (m) => m.total >= 10008],
+  ['total10008', (m) => m.total >= 10008], ['rath108', (m) => m.rath >= 108],
 ];
 const MILESTONE_IDS = new Set(MILESTONES.map(([id]) => id));
 function milestoneText(id) {
   const n = Number(id.replace(/\D/g, ''));
   if (id.startsWith('day')) return t('msDay').replace('{n}', n);
+  if (id.startsWith('rath')) return t('msRath');
   return t(id.startsWith('streak') ? 'msStreak' : 'msTotal').replace('{n}', n.toLocaleString('en-IN'));
 }
 function newMilestones() {
   const days = store.get('days', {});
-  const m = { today: days[dayKey()] || 0, total: Object.values(days).reduce((a, b) => a + b, 0), streak: currentStreak() };
+  const m = { today: days[dayKey()] || 0, total: Object.values(days).reduce((a, b) => a + b, 0), streak: currentStreak(), rath: rathBest(days) };
   const had = store.get('milestones', null);
   const now = MILESTONES.filter(([, ok]) => ok(m)).map(([id]) => id);
   store.set('milestones', [...new Set([...(had || []), ...now])]);
@@ -1462,7 +1590,7 @@ setInterval(() => { if (dayKey() !== shownDay) refreshScreens(); }, 30000);
 // ---------- settings ----------
 $('lang').value = lang;
 $('lang').addEventListener('change', () => { lang = $('lang').value; store.set('lang', lang); applyLang(); syncReminder(); });
-const CHECKS = [['optNumbers', false], ['mantra', false], ['autoFinish', true], ['formTips', true], ['practiceLog', false]];
+const CHECKS = [['optNumbers', false], ['mantra', false], ['autoFinish', true], ['formTips', true], ['practiceLog', false], ['weekly', true]];
 // Rest between sets: quick choices (60 s recommended) plus "Your own…", any time from 10 s to 10 minutes.
 // A chosen own time is kept as an extra choice in the list.
 const REST_FIXED = ['30', '60', '90', '120'];
@@ -1699,7 +1827,7 @@ function closeSettings() {
   disarmClear();
   renderProgress(); renderLastSummary();
 }
-window.onBack = () => { if (!$('settings').hidden) { closeSettings(); return true; } return false; };
+window.onBack = () => { if (!$('guided').hidden) { closeGuided(); return true; } if (!$('settings').hidden) { closeSettings(); return true; } return false; };
 $('gear').addEventListener('click', () => openSettings());
 $('settingsBack').addEventListener('click', closeSettings);
 $('planLine').addEventListener('click', () => openSettings('planRow'));
@@ -1878,6 +2006,7 @@ function lastPractisedDay() {
 }
 // Without a plan the reminder is skipped on a day already practised. With a plan it is skipped only once
 // today's plan is finished; a day with some rounds done gets "N rounds left in today's plan".
+let weeklyAsk = false;   // the notification permission is asked when the weekly summary is switched on
 function syncReminder() {
   if (!canRemind()) return;
   $('remindTimeRow').hidden = !$('remind').checked;
@@ -1896,15 +2025,26 @@ function syncReminder() {
     if (p.remaining && p.done) { partDay = dayKey(); partText = t('remPlanLeft').replace('{n}', p.remaining); }
   }
   try {
+    // Rath Saptami: the reminder that morning names the 108 challenge
+    const r = nextRath();
+    if (window.AndroidBridge.setSpecialDay) window.AndroidBridge.setSpecialDay(r ? r.day : '', t('remRath'));
+    // Sunday evening: the week in one line
+    const w = weekSummary(allDays);
+    const wText = (w.days >= 6 ? t('weekGreat') : t('weekSum')).replace('{d}', w.days).replace('{n}', w.rounds);
+    if (window.AndroidBridge.setWeekly) window.AndroidBridge.setWeekly($('weekly').checked, t('weekTitle'), w.days ? wText : '', w.end, t('weekNone'), weeklyAsk);
+    weeklyAsk = false;
+  } catch (e) { console.error(e); }
+  try {
     if (window.AndroidBridge.setReminder2) window.AndroidBridge.setReminder2($('remind').checked, hh || 0, mm || 0, t('appName'), text, doneDay, partDay, partText);
     else window.AndroidBridge.setReminder($('remind').checked, hh || 0, mm || 0, t('appName'), text, doneDay);
   } catch (e) { console.error(e); }
 }
 if (canRemind()) {
-  $('remindRow').hidden = false;
+  $('remindRow').hidden = false; $('weeklyRow').hidden = false;
   $('remind').checked = store.get('remind', false);
   $('remindTime').value = store.get('remindTime', '06:00');
   $('remind').addEventListener('change', () => { store.set('remind', $('remind').checked); syncReminder(); });
+  $('weekly').addEventListener('change', () => { weeklyAsk = true; syncReminder(); });
   $('remindTime').addEventListener('change', () => { store.set('remindTime', $('remindTime').value); syncReminder(); });
 }
 
