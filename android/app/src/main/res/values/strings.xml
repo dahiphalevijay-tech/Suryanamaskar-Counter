@@ -5,7 +5,7 @@
     <string name="reminder_channel">Daily reminder</string>
     <string name="health_privacy">Suryanamaskar and Health Connect\n\nWhen you turn on \"Save to Health Connect\", the app writes each practice to Health Connect on your phone: the start and end time, the number of rounds, and the estimated calories. Google Fit and other health apps you allow can then show it.\n\nThe app only writes. It does not read any of your health data. The app has no internet access, and nothing is sent anywhere by it.\n\nYou can turn this off in the app\'s Settings, or remove the permission and the saved data in Health Connect at any time.</string>
     <string name="update_webview">Suryanamaskar needs a newer \"Android System WebView\" to see you through the camera.\n\nPlease update it from the Play Store, then open the app again.\n\nसूर्यनमस्कार ॲपसाठी \"Android System WebView\" अपडेट करा.\nसूर्य नमस्कार ऐप के लिए \"Android System WebView\" अपडेट करें.</string>
-    <string name="widget_description">Today's suryanamaskars and your streak</string>
+    <string name="widget_description">Today\'s suryanamaskars and your streak</string>
     <string name="widget_today">today</string>
     <string name="update_webview_button">Update in Play Store</string>
 </resources>
