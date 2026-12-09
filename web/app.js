@@ -595,7 +595,7 @@ function sayNow(parts, flush = true) {
   if (who !== 'phone') {
     const keys = clips.keys(who, list);
     if (keys) {
-      if (flush) stopPhoneVoice();
+      if (flush && !(flush === 'soft' && clips.left() <= 0.7)) stopPhoneVoice();
       clips.play(who, keys, flush);
       return;
     }
@@ -1437,7 +1437,7 @@ function loop(now) {
       // after that, each new pose name replaces the previous one so the voice never falls behind
       const wait = voiceState.afterImportant && now - voiceState.importantAt < 4000;
       voiceState.afterImportant = false;
-      say(spokenPose(cue), !wait);
+      say(spokenPose(cue), wait ? false : 'soft');   // soft: a nearly finished word is not cut off
     }
   }
 

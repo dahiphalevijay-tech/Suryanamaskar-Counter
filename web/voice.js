@@ -46,14 +46,28 @@ export class ClipPlayer {
   }
 
   // flush = stop what is playing and say this now; otherwise it waits its turn.
+  // flush 'soft' (a pose name during practice): if the line playing is nearly finished, it is let
+  // finish and this comes straight after, replacing any pose name still waiting; cutting a word
+  // with under 0.7 s left sounded like a murmur ("Eight-point sa-" cut by "Cobra pose").
   play(voice, keys, flush = true) {
-    const urls = keys.map((k) => `${this.base}/${voice}/${k}.ogg`);
-    if (flush) { this.stop(); this.queue = urls; } else this.queue.push(...urls);
+    const soft = flush === 'soft';
+    const items = keys.map((k) => ({ url: `${this.base}/${voice}/${k}.ogg`, soft }));
+    if (soft && this.audio && this.left() <= 0.7) {
+      this.queue = this.queue.filter((q) => !q.soft).concat(items);
+    } else if (flush) { this.stop(); this.queue = items; } else this.queue.push(...items);
     if (!this.busy) this.next();
   }
 
+  // seconds left of the line playing (unknown length: treated as long)
+  left() {
+    const a = this.audio;
+    if (!a || !(a.duration > 0)) return Infinity;
+    return Math.max(0, a.duration - a.currentTime);
+  }
+
   next() {
-    const url = this.queue.shift();
+    const item = this.queue.shift();
+    const url = item && item.url;
     if (!url) { this.busy = false; return; }
     this.busy = true;
     const a = new Audio(url);
