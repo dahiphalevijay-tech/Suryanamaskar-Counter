@@ -87,6 +87,7 @@ public class SunWidget extends AppWidgetProvider {
             c.drawLine(cx + (float) Math.cos(a) * 86 * s, cy + (float) Math.sin(a) * 86 * s,
                     cx + (float) Math.cos(a) * 112 * s, cy + (float) Math.sin(a) * 112 * s, p);
         }
+        p.setColor(0xFFFFFFFF);   // full strength again: the faint rays left the paint see-through
         p.setShader(new RadialGradient(cx, cy, 72 * s, new int[]{0xFFFFF6C9, 0xFFFFC94A}, null, Shader.TileMode.CLAMP));
         c.drawCircle(cx, cy, 72 * s, p);
         p.setShader(new LinearGradient(0, horizon, 0, H, new int[]{0xFF3FB6B0, 0xFF1D8A8C}, null, Shader.TileMode.CLAMP));
