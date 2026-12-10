@@ -111,8 +111,8 @@ public class SunWidget extends AppWidgetProvider {
         if (line != null && !line.isEmpty()) {
             p.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
             p.setTextAlign(Paint.Align.RIGHT);
-            p.setColor(0xFFFFFFFF);
-            p.setTextSize(13 * s);
+            p.setColor(0xFF6B2E12);   // dark brown: white on the pink sky was hard to read
+            p.setTextSize(14 * s);
             c.drawText(line, 284 * s, 24 * s, p);
         }
         return b;

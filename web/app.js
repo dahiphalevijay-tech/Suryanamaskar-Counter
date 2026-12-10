@@ -84,7 +84,7 @@ function applyLang() {
   document.documentElement.lang = lang;
   document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
   document.querySelectorAll('[data-t-label]').forEach((el) => el.setAttribute('aria-label', t(el.dataset.tLabel)));
-  $('settingsBack').setAttribute('aria-label', t('back'));
+  $('settingsBack').setAttribute('aria-label', t('back')); $('gBack').setAttribute('aria-label', t('back'));
   renderNames();
   $('play').textContent = t(playing ? 'pause' : 'play');
   showPose(Math.round(animPos) % 12);
@@ -294,10 +294,10 @@ function drawSunrise(svg, { count, label, lit, streak }) {
   const l = el('text', { x: 150, y: cy - 12, 'text-anchor': 'middle', 'font-size': 13, fill: '#6B3417' });
   l.textContent = label;
   if (streak) {
-    const st = el('text', { x: 284, y: 24, 'text-anchor': 'end', 'font-size': 13, 'font-weight': 700, fill: '#FFFFFF' });
+    const st = el('text', { x: 284, y: 24, 'text-anchor': 'end', 'font-size': 14, 'font-weight': 700, fill: '#6B2E12' });   // dark: white on the pink sky was hard to read
     st.textContent = streak;
   }
-  svg.setAttribute('aria-label', `${count} ${label}`);
+  svg.setAttribute('aria-label', `${count} ${label}${streak ? '. ' + streak : ''}`);
 }
 function drawHomeSun(days, today) {
   const p = planToday(days);
@@ -480,7 +480,7 @@ function gLoop(now) {
 }
 function gStart() {
   G.rounds = Number($('gRoundsSel').value) || 6; G.slow = $('gPaceSel').value === 'slow';
-  G.on = true; G.paused = false; G.round = 0; G.started = Date.now();
+  G.on = true; G.paused = false; G.round = 0; G.started = Date.now(); awake(true);
   $('gSetup').hidden = true; $('gRun').hidden = false; $('gDone').hidden = true;
   $('gPause').textContent = t('pause');
   say(t('begin'), true);
@@ -490,7 +490,7 @@ function gStart() {
 function gEndVoice() { try { clips.stop(); stopPhoneVoice(); } catch { /* nothing playing */ } }
 function gFinish() {
   const done = G.round, min = Math.max(1, Math.round((Date.now() - G.started) / 60000));
-  G.on = false; cancelAnimationFrame(G.raf);
+  G.on = false; cancelAnimationFrame(G.raf); awake(false);
   $('gRun').hidden = true; $('gSetup').hidden = false; $('gDone').hidden = !done;
   $('gDoneTitle').textContent = t('gDoneTitle').replace('{n}', done).replace('{m}', min);
   if (done) say(t('vFinished'), true); else gEndVoice();
@@ -503,7 +503,7 @@ function openGuided() {
   drawFigure(wctx, POSES[0], $('gAnim').width, $('gAnim').height, '#2BA8A3');
 }
 function closeGuided() {
-  if (G.on) { G.on = false; cancelAnimationFrame(G.raf); gEndVoice(); }
+  if (G.on) { G.on = false; cancelAnimationFrame(G.raf); gEndVoice(); awake(false); }
   $('guided').hidden = true; setBackWanted(false);
   startAnim();
 }
@@ -529,6 +529,8 @@ const counter = new RepCounter();
 let landmarker = null;
 let stream = null;
 let running = false;
+// the screen stays on only while practising (or following the guide)
+const awake = (on) => { try { if (window.AndroidBridge && window.AndroidBridge.keepAwake) window.AndroidBridge.keepAwake(on); } catch (e) { console.error(e); } };
 let sessionCount = 0;
 let lastDetect = 0;
 let wakeLock = null;
@@ -838,7 +840,7 @@ async function start() {
   $('guidePanel').hidden = true;
   $('count').textContent = '0';
   $('idle').hidden = true; $('live').hidden = false;
-  running = true;
+  running = true; awake(true);
   $('gear').hidden = true;            // settings cannot open during practice, so the icon goes away
   requestAnimationFrame(loop);
 }
@@ -874,7 +876,7 @@ async function listLenses() {
 function stop(spoken = false) {
   if (!running) return;
   const endedByPlan = finishAt > 0;
-  running = false;
+  running = false; awake(false);
   $('gear').hidden = false;
   awayAt = 0;
   store.set('draft', null);           // saved properly below

@@ -44,7 +44,7 @@
         <label class="row"><span data-t="setRest">Rest between sets</span>
           <select id="setRest"><option value="30">30</option><option value="60" selected>60</option><option value="90">90</option><option value="120">120</option><option value="own">…</option></select></label>
         <div class="row" id="restOwnRow" hidden><span data-t="restOwn">Your rest, in seconds</span>
-          <span><input type="number" id="restOwn" min="10" max="600" step="5" inputmode="numeric"> <button id="restOwnOk" data-t="ok">OK</button></span></div>
+          <span><input type="number" id="restOwn" data-t-label="restOwn" min="10" max="600" step="5" inputmode="numeric"> <button id="restOwnOk" data-t="ok">OK</button></span></div>
         <p class="note" id="restShort" hidden data-t="restShort"></p>
       </div>
       <button id="start" class="primary" data-t="start">Start practice</button>
@@ -57,9 +57,9 @@
     </div>
     <div id="live" hidden>
       <div class="stage-wrap">
-        <canvas id="view"></canvas>
-        <div class="count" id="count">0</div>
-        <div class="hint" id="hint"></div>
+        <canvas id="view" aria-hidden="true"></canvas>
+        <div class="count" id="count" aria-live="polite">0</div>
+        <div class="hint" id="hint" aria-live="polite"></div>
         <div id="tuneBox" hidden></div>
         <div id="setLabel" hidden></div>
         <div id="nameBox" hidden></div>
@@ -67,7 +67,7 @@
       </div>
       <div class="dots" id="dots"></div>
       <div class="guide-panel" id="guidePanel" hidden>
-        <canvas id="guide" width="320" height="250"></canvas>
+        <canvas id="guide" width="320" height="250" aria-hidden="true"></canvas>
         <div><span id="guideStep"></span><strong id="guideName"></strong><em id="guideBreath"></em></div>
       </div>
       <div class="controls">
@@ -92,7 +92,7 @@
   </section>
 
   <section id="tab-learn" class="tab">
-    <canvas id="anim" width="640" height="420"></canvas>
+    <canvas id="anim" width="640" height="420" aria-hidden="true"></canvas>
     <div class="pose-name"><span id="stepNo">1</span><div><strong id="poseLocal"></strong><small id="poseSa"></small></div><em id="breath"></em></div>
     <div class="controls">
       <button id="prev" aria-label="previous step">‹</button>
@@ -158,7 +158,7 @@
 <div id="guided" class="sheet settings guided" hidden>
   <div class="sheet-bar"><button id="gBack" class="icon-btn" aria-label="Back"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h2 data-t="gOpen">Practise with me</h2></div>
   <div class="sheet-body">
-    <canvas id="gAnim" width="640" height="420"></canvas>
+    <canvas id="gAnim" width="640" height="420" aria-hidden="true"></canvas>
     <div class="pose-name"><span id="gStepNo">1</span><div><strong id="gPose"></strong><small id="gRound"></small></div><em id="gBreath"></em></div>
     <div id="gSetup">
       <p class="note" data-t="gIntro">No camera needed. The guide leads each pose with the voice, at a steady pace. These rounds are not added to your count: only the camera practice counts rounds.</p>
@@ -176,7 +176,7 @@
     <details class="group" id="grp-gProfile"><summary><span data-t="gProfile"></span></summary>
     <label class="row"><span data-t="whoPractises">Who is practising</span><select id="person"></select></label>
     <label class="row"><span data-t="personNameLabel">Name</span><input type="text" id="renamePerson" maxlength="20" autocomplete="off"></label>
-    <div class="row" id="addPersonRow"><input type="text" id="newPerson" maxlength="20" autocomplete="off"><button id="addPerson" data-t="addPerson">Add person</button></div>
+    <div class="row" id="addPersonRow"><input type="text" id="newPerson" data-t-label="addPerson" maxlength="20" autocomplete="off"><button id="addPerson" data-t="addPerson">Add person</button></div>
     <p class="note" data-t="peopleNote">Each person has their own progress, weight and plan.</p>
     <button class="link-btn" id="removePerson" data-t="removePerson" hidden>Remove this person</button>
     <label class="row"><span data-t="weight">Weight (kg)</span><input type="number" id="weight" inputmode="decimal" min="20" max="250" step="0.5" placeholder="—"></label>
@@ -262,7 +262,7 @@
   <div class="controls"><button id="healthOk" class="primary" data-t="hAgree">I understand</button></div>
 </div>
 <div id="intro" hidden>
-  <canvas id="introArt" width="640" height="460"></canvas>
+  <canvas id="introArt" width="640" height="460" aria-hidden="true"></canvas>
   <h2 id="introTitle"></h2>
   <p id="introText"></p>
   <div id="introProfile" hidden>
@@ -277,7 +277,7 @@
     <button id="introNext" class="primary" data-t="next">Next</button>
   </div>
 </div>
-<canvas id="shareCard" width="1080" height="1920" hidden></canvas>
+<canvas id="shareCard" width="1080" height="1920" hidden aria-hidden="true"></canvas>
 <video id="cam" playsinline muted hidden></video>
 <script type="module" src="app.js"></script>
 </body>

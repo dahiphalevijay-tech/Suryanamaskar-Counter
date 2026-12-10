@@ -50,7 +50,6 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         // the volume buttons change the app's voice (media volume), not the ringer, even between words
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (webViewTooOld()) { showUpdateWebView(); return; }
 
         web = new WebView(this);
@@ -536,6 +535,15 @@ public class MainActivity extends Activity {
                     .putString("partText", partText == null ? "" : partText)
                     .apply();
             setReminder(enabled, hour, minute, title, text, lastDay);
+        }
+
+        /** Keeps the screen on during practice, rest and the guide; elsewhere it turns off as usual. */
+        @JavascriptInterface
+        public void keepAwake(final boolean on) {
+            runOnUiThread(() -> {
+                if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
         }
 
         /** A special day (Rath Saptami): that morning's reminder says this instead. */
