@@ -691,7 +691,7 @@ function rejectText(r) {
   return t('whyMissed').replace('{list}', list);
 }
 const STAGE_VOICE = { far: 'vFar', near: 'vNear', fwd: 'vFwd', bwd: 'vBwd', stand: 'vStand', turn: 'vTurn', lost: 'vLost' };
-const voiceState = { stage: '', stageAt: 0, target: 0, importantAt: 0, calibSeq: 0, pend: '', pendAt: 0, chantWait: null, prayerOk: false, chantN: null, chantAt: 0, chantMoved: false };
+const voiceState = { stage: '', stageAt: 0, target: 0, importantAt: 0, calibSeq: 0, pend: '', pendAt: 0, chantWait: null, prayerOk: false, chantN: null, chantAt: 0, chantMoved: false, beganFor: null, beganAt: 0 };
 
 function showError(msg) { const e = $('error'); e.textContent = msg; e.hidden = !msg; }
 // camera refused with "don't ask again": Android won't ask any more, so offer the app's settings page
@@ -813,7 +813,7 @@ async function start() {
   sess = { t: Date.now(), ms: 0, restMs: 0, rejMs: 0, rounds: 0, rej: 0, steps: new Array(12).fill(0), mantra: $('mantra').checked, mantraAll: !mantraFirst12(),
     dayStart: store.get('days', {})[dayKey()] || 0 };
   coach.reset();
-  Object.assign(voiceState, { stage: '', stageAt: 0, target: 0, importantAt: 0, calibSeq: 0, pend: '', pendAt: 0, chantWait: null, prayerOk: false, chantN: null, chantAt: 0, chantMoved: false });
+  Object.assign(voiceState, { stage: '', stageAt: 0, target: 0, importantAt: 0, calibSeq: 0, pend: '', pendAt: 0, chantWait: null, prayerOk: false, chantN: null, chantAt: 0, chantMoved: false, beganFor: null, beganAt: 0 });
   startedAt = lastSeenAt = lastActiveAt = performance.now(); lastLoopAt = 0; nearSince = 0;
   lastStep = 0;
   followed = null;
@@ -1385,8 +1385,13 @@ function loop(now) {
     voiceState.calibSeq = out.calibSeq;
     // a fresh start (also each new set): the round begins again in prayer pose
     voiceState.stage = 'ok'; voiceState.target = 0; voiceState.prayerOk = false;
-    say(t('begin'), true); voiceState.importantAt = now; voiceState.afterImportant = true;
-    if ($('mantra').checked) chantSoon(sessionCount, lm);
+    // a second calibration a few seconds after the first (lost from view for a moment while settling
+    // in, 10 Dec log) does not say "Begin" and the mantra again
+    if (!(voiceState.beganFor === sessionCount && now - voiceState.beganAt < 15000)) {
+      say(t('begin'), true); voiceState.importantAt = now; voiceState.afterImportant = true;
+      if ($('mantra').checked) chantSoon(sessionCount, lm);
+    }
+    voiceState.beganFor = sessionCount; voiceState.beganAt = now;
   }
   if (!tracking) {
     // walked off or turned away after the mantra: that round was not done, the name is said again
