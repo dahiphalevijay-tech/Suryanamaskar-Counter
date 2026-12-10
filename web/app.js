@@ -7,7 +7,9 @@ import { ClipPlayer } from './voice.js';
 import { FormCoach } from './form.js';
 import { poseLine, missedLine, setDoneLine, setNextLine } from './speech.js';
 
-const sunrisePhoto = new Image(); sunrisePhoto.src = './img/share-prayer.jpg';   // the icon's scene: facing the rising sun in prayer pose
+// the share card's picture: the icon's scene, facing the rising sun in prayer pose, with a man or a woman
+const sunrisePhoto = new Image();
+const setCardPhoto = (v) => { sunrisePhoto.src = v === 'woman' ? './img/share-prayer-woman.jpg' : './img/share-prayer.jpg'; };
 const guidePhoto = new Image(); guidePhoto.src = './img/guide.jpg';
 import { dayKey, kcalFor, bmi, summarize, kcalSince, mergeProgress, healthyWeight, currentStreakOf, bestStreak, monthDays, nextRath, rathBest, weekSummary } from './stats.js';
 import { startPlan, evaluatePlan, todayPlan, splitSets, suggestPlan } from './plan.js';
@@ -23,7 +25,7 @@ const put = (el, text) => { if (el.textContent !== text) el.textContent = text; 
 // Family members on one phone: each person has their own progress, weight, plan and practice choices.
 // The first person keeps the plain keys (so nothing moves for existing users); others get "p<id>." in front.
 const PER_PERSON = new Set(['days', 'sessions', 'plan', 'draft', 'weight', 'height', 'lastBackup', 'backupSnooze',
-  'milestones', 'health', 'target', 'sets', 'setRounds', 'setRest']);
+  'milestones', 'health', 'target', 'sets', 'setRounds', 'setRest', 'cardPic']);
 // Saved data is never thrown away: a value that cannot be read is copied aside before anything else is
 // written in its place, and a full storage is reported instead of failing silently.
 const raw = {
@@ -1642,7 +1644,7 @@ $('restOwnOk').addEventListener('click', () => {
 });
 $('restStyle').addEventListener('change', showRestShort);
 $('sets').addEventListener('change', showRestShort);
-const SELECTS = ['facing', 'target', 'strictness', 'weight', 'height', 'theme', 'voiceMode', 'voiceWho', 'restStyle', 'mantraWhen', 'sets', 'setRounds', 'setRest'];
+const SELECTS = ['facing', 'target', 'strictness', 'weight', 'height', 'theme', 'voiceMode', 'voiceWho', 'restStyle', 'mantraWhen', 'sets', 'setRounds', 'setRest', 'cardPic'];
 for (const [id, def] of CHECKS) {
   $(id).checked = store.get(id, def);
   $(id).addEventListener('change', () => store.set(id, $(id).checked));
@@ -1654,6 +1656,8 @@ for (const id of SELECTS) {
   $(id).addEventListener('change', () => store.set(id, $(id).value));
 }
 $('lens').addEventListener('change', () => store.set('lens', $('lens').value));
+setCardPhoto($('cardPic').value);
+$('cardPic').addEventListener('change', () => setCardPhoto($('cardPic').value));
 showRestShort();
 const showMantraWhen = () => { $('mantraWhenRow').hidden = !$('mantra').checked; };
 $('mantra').addEventListener('change', showMantraWhen); showMantraWhen();
