@@ -7,7 +7,7 @@ import { ClipPlayer } from './voice.js';
 import { FormCoach } from './form.js';
 import { poseLine, missedLine, setDoneLine, setNextLine } from './speech.js';
 
-const sunrisePhoto = new Image(); sunrisePhoto.src = './img/sunrise.jpg';
+const sunrisePhoto = new Image(); sunrisePhoto.src = './img/share-prayer.jpg';   // the icon's scene: facing the rising sun in prayer pose
 const guidePhoto = new Image(); guidePhoto.src = './img/guide.jpg';
 import { dayKey, kcalFor, bmi, summarize, kcalSince, mergeProgress, healthyWeight, currentStreakOf, bestStreak, monthDays, nextRath, rathBest, weekSummary } from './stats.js';
 import { startPlan, evaluatePlan, todayPlan, splitSets, suggestPlan } from './plan.js';
