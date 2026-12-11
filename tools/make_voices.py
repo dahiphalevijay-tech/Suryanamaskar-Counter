@@ -7,6 +7,7 @@ Each clip is saved as web/audio/<voice>/<key>.ogg (Opus, mono), where key matche
 """
 import base64
 import json
+import re
 import os
 import subprocess
 import sys
@@ -104,11 +105,24 @@ def learn_norms(lines):
 
 def too_long(voice, ln, secs):
     """The voice model now and then adds murmuring or a long tail. A clip far longer than this
-    voice usually needs for that much text is treated as faulty and made again."""
+    voice usually needs for that much text is treated as faulty and made again. Numbers are given
+    to the voice as words now, so they are judged like any other text."""
     n = NORMS.get((voice, ln["lang"]), {"rate": 0.11, "num": 0.9})
-    if ln["text"].isdigit():
-        return secs > 1.6 * n["num"] + 0.15
-    return secs > 1.5 * n["rate"] * chars(ln["say"]) + 0.2
+    return secs > 1.5 * n["rate"] * chars(ln["say"]) + (0.3 if len(ln["say"]) < 12 else 0.2)
+
+
+def has_tail(path):
+    """A short clip that goes quiet and then makes a sound again near its end: the murmured tail
+    heard after "twenty" in Dec 2026."""
+    secs = duration(path)
+    out = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-i", path, "-af", "silencedetect=n=-40dB:d=0.12",
+                          "-f", "null", "-"], capture_output=True, text=True).stderr
+    ends = [float(x) for x in re.findall(r"silence_end: ([0-9.]+)", out)]
+    return any(0.55 * secs < e < secs - 0.06 for e in ends)
+
+
+def faulty(voice, ln, path, secs):
+    return too_long(voice, ln, secs) or (len(ln["say"]) <= 24 and has_tail(path))
 
 
 def make_clip(voice, ln, path):
@@ -117,15 +131,16 @@ def make_clip(voice, ln, path):
     for _ in range(3):
         to_opus(speak(ln["say"], ln["synthLang"], VOICES[voice], ln["pace"]), path + ".try.ogg")
         secs = duration(path + ".try.ogg")
-        if best is None or secs < best:
-            best = secs
+        bad = faulty(voice, ln, path + ".try.ogg", secs)
+        if best is None or (not bad and best[1]) or (bad == best[1] and secs < best[0]):
+            best = (secs, bad)
             os.replace(path + ".try.ogg", path)
-        if not too_long(voice, ln, secs):
+        if not bad:
             break
         time.sleep(0.5)
     if os.path.exists(path + ".try.ogg"):
         os.remove(path + ".try.ogg")
-    return best
+    return best[0]
 
 
 def main():
@@ -150,8 +165,8 @@ def main():
     for i, (voice, ln, path) in enumerate(todo, 1):
         try:
             secs = make_clip(voice, ln, path)
-            if too_long(voice, ln, secs):
-                failed.append(f"{voice} {ln['lang']} {ln['text']}: still long after 3 tries ({secs:.1f} s)")
+            if faulty(voice, ln, path, secs):
+                failed.append(f"{voice} {ln['lang']} {ln['text']}: still faulty after 3 tries ({secs:.1f} s)")
         except Exception as e:  # keep going; a later run retries anything missing
             failed.append(f"{voice} {ln['lang']} {ln['text']}: {e}")
             if len(failed) >= 15:
