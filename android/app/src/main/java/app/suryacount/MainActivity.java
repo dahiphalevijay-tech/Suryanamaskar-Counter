@@ -570,6 +570,12 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** Whether the widget writes its number in Devanagari digits (Marathi, Hindi) or 0-9. */
+        @JavascriptInterface
+        public void widgetDigits(boolean devanagari) {
+            getSharedPreferences(SunWidget.PREFS, MODE_PRIVATE).edit().putBoolean("dev", devanagari).apply();
+        }
+
         /** The home-screen widget's numbers, redrawn at once. */
         @JavascriptInterface
         public void widgetUpdate(String day, int count, int goal, String label, String line, String todayWord) {

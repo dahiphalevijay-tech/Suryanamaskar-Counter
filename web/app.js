@@ -21,7 +21,7 @@ const $ = (id) => document.getElementById(id);
 // write text only when it changed: the practice loop runs 15 times a second and each write costs a relayout
 // "7 of 30" — Marathi and Hindi put the total first: "३० पैकी ७", "30 में से 7"
 const ofN = (a, b) => t('aOfB').replace('{a}', a).replace('{b}', b);
-const put = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+const put = (el, text) => { const v = L(text); if (el.textContent !== v) el.textContent = v; };
 // Family members on one phone: each person has their own progress, weight, plan and practice choices.
 // The first person keeps the plain keys (so nothing moves for existing users); others get "p<id>." in front.
 const PER_PERSON = new Set(['days', 'sessions', 'plan', 'draft', 'weight', 'height', 'lastBackup', 'backupSnooze',
@@ -82,6 +82,32 @@ const store = {
 // ---------- language ----------
 let lang = store.get('lang', 'en');
 const t = (k) => (STR[lang] && STR[lang][k]) || STR.en[k] || k;
+// Numbers are shown in the language's own digits: २४ in Marathi and Hindi, 24 in English.
+// Only what is shown changes; the voice, the saved data and the logic keep 0-9.
+const DEV = '०१२३४५६७८९';
+const devDigits = () => lang === 'mr' || lang === 'hi';
+const L = (v) => (devDigits() ? String(v).replace(/[0-9]/g, (d) => DEV[d]) : String(v).replace(/[०-९]/g, (d) => DEV.indexOf(d)));
+// every text on screen goes through L: whatever writes it, a watcher puts the right digits in
+const SKIP_DIGITS = new Set(['SCRIPT', 'STYLE', 'TEXTAREA']);
+function fixDigits(node) {
+  if (node.nodeType === 3) {
+    const p = node.parentElement;
+    if (!p || SKIP_DIGITS.has(p.tagName) || p.closest('.keep-digits')) return;
+    const v = node.nodeValue, w = L(v);
+    if (w === v) return;
+    // an <option> without a value takes its text as the value: keep the 0-9 value before the text changes
+    if (p.tagName === 'OPTION' && !p.hasAttribute('value')) p.setAttribute('value', v.replace(/[०-९]/g, (d) => DEV.indexOf(d)));
+    node.nodeValue = w;
+  } else if (node.nodeType === 1 && !SKIP_DIGITS.has(node.tagName)) {
+    for (const c of node.childNodes) fixDigits(c);
+  }
+}
+new MutationObserver((list) => {
+  for (const m of list) {
+    if (m.type === 'characterData') fixDigits(m.target);
+    else m.addedNodes.forEach(fixDigits);
+  }
+}).observe(document.body, { childList: true, characterData: true, subtree: true });
 function applyLang() {
   document.documentElement.lang = lang;
   document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
@@ -92,6 +118,7 @@ function applyLang() {
   showPose(Math.round(animPos) % 12);
   markSuggested();
   renderRestOptions();
+  fixDigits(document.body);
   renderPeople();
   renderProgress();
   renderProfile();
@@ -312,7 +339,10 @@ function drawHomeSun(days, today) {
   drawSunrise($('sunrise'), { count: today, label, lit, streak: progressLine() });
   renderRath(days, today);
   // the home-screen widget shows the same sun
-  try { if (window.AndroidBridge && window.AndroidBridge.widgetUpdate) window.AndroidBridge.widgetUpdate(dayKey(), today, goal || 0, label, progressLine(), t('today')); } catch (e) { console.error(e); }
+  try {
+    if (window.AndroidBridge && window.AndroidBridge.widgetDigits) window.AndroidBridge.widgetDigits(devDigits());
+    if (window.AndroidBridge && window.AndroidBridge.widgetUpdate) window.AndroidBridge.widgetUpdate(dayKey(), today, goal || 0, L(label), L(progressLine()), t('today'));
+  } catch (e) { console.error(e); }
 }
 // Rath Saptami, the day of Surya: a countdown from 70 days before, then the 108 challenge on the day.
 function renderRath(days, today) {
@@ -322,9 +352,11 @@ function renderRath(days, today) {
   if (card.hidden) return;
   const best = Math.max(0, ...Object.values(days));
   card.classList.toggle('today', r.daysTo === 0);
+  card.querySelector('.rath-sun').dataset.n = L(108);
   if (r.daysTo > 0) {
     $('rathTitle').textContent = r.daysTo === 1 ? t('rathTomorrow') : t('rathSoon').replace('{n}', r.daysTo);
-    $('rathSub').textContent = best >= 108 ? t('rathReady') : t('rathBest').replace('{n}', best);
+    const plan = store.get('plan', null);
+    $('rathSub').textContent = `${best >= 108 ? t('rathReady') : t('rathBest').replace('{n}', best)} · ${t(plan && plan.goal === 108 ? 'rathPlanOn' : 'rathPlanTap')}`;
     $('rathFill').style.width = `${Math.min(100, (best / 108) * 100)}%`;
   } else {
     $('rathTitle').textContent = today >= 108 ? t('rathDone') : t('rathToday');
@@ -336,7 +368,18 @@ function renderRath(days, today) {
 const rathIsTarget = () => { const p = planToday(); return p ? p.target === 108 : Number($('target').value) === 108; };
 $('rathCard').addEventListener('click', () => {
   const r = nextRath();
-  if (!r || r.daysTo !== 0 || rathIsTarget()) return;
+  if (!r) return;
+  if (r.daysTo > 0) {
+    // before the day: the daily plan climbs toward 108, so the body is ready for the challenge
+    const plan = store.get('plan', null);
+    if (plan && plan.goal === 108) return;
+    const sug = planSuggestion();
+    store.set('plan', plan ? { ...plan, goal: 108 } : startPlan(108, store.get('days', {}), dayKey(), sug ? sug.need : 2));
+    $('planGoal').value = '108';
+    renderProgress(); syncReminder();
+    return;
+  }
+  if (rathIsTarget()) return;
   if (store.get('plan', null)) store.set('rathPick', dayKey());
   else { $('target').value = '108'; $('target').dispatchEvent(new Event('change')); }
   renderProgress(); syncReminder();
@@ -987,9 +1030,9 @@ function buildShareCard(sn) {
   if (sn.kcal) stats.push({ label: t('iKcal'), value: `${Math.round(sn.kcal)} kcal` });
   const streak = currentStreak();
   drawShareCard(card, {
-    app: t('appName'), count: sn.n, label: t('iTotal'),
-    date: new Date(sn.t).toLocaleDateString(SPEECH_LANG[lang], { day: 'numeric', month: 'long', year: 'numeric' }),
-    stats, streakText: sn.milestone ? milestoneText(sn.milestone) : progressLine(),
+    app: t('appName'), count: L(sn.n), label: t('iTotal'),
+    date: L(new Date(sn.t).toLocaleDateString(SPEECH_LANG[lang], { day: 'numeric', month: 'long', year: 'numeric' })),
+    stats: stats.map((x) => ({ label: x.label, value: L(x.value) })), streakText: L(sn.milestone ? milestoneText(sn.milestone) : progressLine()),
   }, sunrisePhoto);
   return card;
 }
@@ -1005,9 +1048,9 @@ function buildDayCard() {
   const reached = store.get('milestones', []).filter((m) => m.startsWith('day'));
   const streak = currentStreak();
   drawShareCard($('shareCard'), {
-    app: t('appName'), count: today, label: t('iTotal'),
-    date: new Date().toLocaleDateString(SPEECH_LANG[lang], { day: 'numeric', month: 'long', year: 'numeric' }),
-    stats, streakText: today >= 108 && reached.length ? milestoneText('day108') : progressLine(),
+    app: t('appName'), count: L(today), label: t('iTotal'),
+    date: L(new Date().toLocaleDateString(SPEECH_LANG[lang], { day: 'numeric', month: 'long', year: 'numeric' })),
+    stats: stats.map((x) => ({ label: x.label, value: L(x.value) })), streakText: L(today >= 108 && reached.length ? milestoneText('day108') : progressLine()),
   }, sunrisePhoto);
   return { card: $('shareCard'), today };
 }
@@ -2041,16 +2084,16 @@ function syncReminder() {
   try {
     // Rath Saptami: the reminder that morning names the 108 challenge
     const r = nextRath();
-    if (window.AndroidBridge.setSpecialDay) window.AndroidBridge.setSpecialDay(r ? r.day : '', t('remRath'));
+    if (window.AndroidBridge.setSpecialDay) window.AndroidBridge.setSpecialDay(r ? r.day : '', L(t('remRath')));
     // Sunday evening: the week in one line
     const w = weekSummary(allDays);
     const wText = (w.days >= 6 ? t('weekGreat') : t('weekSum')).replace('{d}', w.days).replace('{n}', w.rounds);
-    if (window.AndroidBridge.setWeekly) window.AndroidBridge.setWeekly($('weekly').checked, t('weekTitle'), w.days ? wText : '', w.end, t('weekNone'), weeklyAsk);
+    if (window.AndroidBridge.setWeekly) window.AndroidBridge.setWeekly($('weekly').checked, t('weekTitle'), w.days ? L(wText) : '', w.end, L(t('weekNone')), weeklyAsk);
     weeklyAsk = false;
   } catch (e) { console.error(e); }
   try {
-    if (window.AndroidBridge.setReminder2) window.AndroidBridge.setReminder2($('remind').checked, hh || 0, mm || 0, t('appName'), text, doneDay, partDay, partText);
-    else window.AndroidBridge.setReminder($('remind').checked, hh || 0, mm || 0, t('appName'), text, doneDay);
+    if (window.AndroidBridge.setReminder2) window.AndroidBridge.setReminder2($('remind').checked, hh || 0, mm || 0, t('appName'), L(text), doneDay, partDay, L(partText));
+    else window.AndroidBridge.setReminder($('remind').checked, hh || 0, mm || 0, t('appName'), L(text), doneDay);
   } catch (e) { console.error(e); }
 }
 if (canRemind()) {
@@ -2100,7 +2143,7 @@ function drawIntro(page) {
     phone(60);
     ictx.strokeStyle = ink; ictx.lineWidth = 3; ictx.setLineDash([12, 10]);
     ictx.beginPath(); ictx.moveTo(125, ground + 40); ictx.lineTo(W - 150, ground + 40); ictx.stroke(); ictx.setLineDash([]);
-    ictx.fillStyle = ink; ictx.font = '600 30px system-ui, sans-serif'; ictx.textAlign = 'center'; ictx.fillText('2 – 3 m', (125 + W - 150) / 2, ground + 34 - 10);
+    ictx.fillStyle = ink; ictx.font = '600 30px system-ui, sans-serif'; ictx.textAlign = 'center'; ictx.fillText(L('2 – 3 m'), (125 + W - 150) / 2, ground + 34 - 10);
     figure(POSES[0], W - 130, 4);
   } else if (page === 2) {
     phone(60);

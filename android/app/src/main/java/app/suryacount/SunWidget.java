@@ -53,7 +53,7 @@ public class SunWidget extends AppWidgetProvider {
         String label = fresh ? p.getString("label", "") : p.getString("todayWord", "");
         if (label.isEmpty()) label = context.getString(R.string.widget_today);
         RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_sun);
-        v.setImageViewBitmap(R.id.widget_image, draw(count, goal, label, p.getString("line", "")));
+        v.setImageViewBitmap(R.id.widget_image, draw(count, goal, label, p.getString("line", ""), p.getBoolean("dev", false)));
         Intent open = new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         v.setOnClickPendingIntent(R.id.widget_image, PendingIntent.getActivity(context, 4, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
@@ -62,7 +62,16 @@ public class SunWidget extends AppWidgetProvider {
     }
 
     /** The picture: dawn sky, the sun with rays lit up to the day's goal, the sea, the numbers. */
-    private static Bitmap draw(int count, int goal, String label, String line) {
+    /** 24 → २४ for Marathi and Hindi. */
+    static String digits(int n, boolean dev) {
+        String s = String.valueOf(n);
+        if (!dev) return s;
+        StringBuilder b = new StringBuilder();
+        for (char ch : s.toCharArray()) b.append(ch >= '0' && ch <= '9' ? (char) ('\u0966' + (ch - '0')) : ch);
+        return b.toString();
+    }
+
+    private static Bitmap draw(int count, int goal, String label, String line, boolean dev) {
         int W = 600, H = 400;
         float s = W / 300f;   // drawn on the app's 300 x 200 plan
         Bitmap b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
@@ -103,7 +112,7 @@ public class SunWidget extends AppWidgetProvider {
         p.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         p.setColor(0xFF4A1B0C);
         p.setTextSize((String.valueOf(count).length() > 3 ? 38 : 48) * s);
-        c.drawText(String.valueOf(count), cx, cy - 30 * s, p);
+        c.drawText(digits(count, dev), cx, cy - 30 * s, p);
         p.setTypeface(Typeface.DEFAULT);
         p.setColor(0xFF6B3417);
         p.setTextSize(13 * s);

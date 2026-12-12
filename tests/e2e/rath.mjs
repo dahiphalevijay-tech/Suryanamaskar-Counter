@@ -44,8 +44,17 @@ try {
   const q = await open('2027-02-13T07:00:00+05:30', { days: {} });
   await q.click('#rathCard');
   assert.equal(await q.evaluate(() => document.getElementById('target').value), '108', 'without a plan: the target is set');
-  assert.deepEqual([...p.errs, ...q.errs], []);
-  console.log('ok - Rath Saptami: 108 becomes today\'s target, with or without a daily plan');
+  // before the day: the tap makes the daily plan climb toward 108
+  const c = await open('2027-01-20T07:00:00+05:30', { days: { '2027-01-19': 20, '2027-01-18': 20 } });
+  await c.click('#rathCard');
+  const pl = await c.evaluate(() => JSON.parse(localStorage.getItem('plan')));
+  assert.equal(pl.goal, 108, 'countdown tap: a plan toward 108');
+  assert.match(await c.evaluate(() => document.getElementById('planLine').innerText), /20/);
+  const d = await open('2027-01-20T07:00:00+05:30', { plan: { goal: 24, target: 15, since: '2027-01-19', lastEval: '2027-01-20', need: 3 } });
+  await d.click('#rathCard');
+  assert.deepEqual(await d.evaluate(() => JSON.parse(localStorage.getItem('plan'))), { goal: 108, target: 15, since: '2027-01-19', lastEval: '2027-01-20', need: 3 }, 'a plan keeps its level, its goal becomes 108');
+  assert.deepEqual([...p.errs, ...q.errs, ...c.errs, ...d.errs], []);
+  console.log('ok - Rath Saptami: before the day the plan climbs to 108; on the day 108 is the target');
 } catch (e) { failed = true; console.error('FAIL', e && e.message ? e.message : e); }
 finally { await browser.close(); srv.close(); }
 process.exit(failed ? 1 : 0);
