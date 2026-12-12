@@ -264,8 +264,9 @@
   <div class="controls"><button id="healthOk" class="primary" data-t="hAgree">I understand</button></div>
 </div>
 <div id="intro" hidden>
+  <button id="introSkipTop" class="intro-skip-top" data-t="skip" hidden>Skip</button>
   <canvas id="introArt" width="640" height="460" aria-hidden="true"></canvas>
-  <video id="introVid" src="./video/turn-sideways-woman.mp4" muted playsinline loop preload="metadata" hidden aria-hidden="true"></video>
+  <video id="introVid" src="./video/turn-sideways-woman.mp4" muted playsinline preload="auto" hidden aria-hidden="true"></video>
   <h2 id="introTitle"></h2>
   <p id="introText"></p>
   <div id="introProfile" hidden>
@@ -277,6 +278,7 @@
   <div class="intro-dots" id="introDots"></div>
   <div class="controls">
     <button id="introSkip" data-t="skip">Skip</button>
+    <button id="introPrev" data-t="prevPage" hidden>Back</button>
     <button id="introNext" class="primary" data-t="next">Next</button>
   </div>
 </div>

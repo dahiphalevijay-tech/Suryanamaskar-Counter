@@ -2152,6 +2152,19 @@ if (canRemind()) {
 const introArt = $('introArt');
 const ictx = introArt.getContext('2d');
 const introVid = $('introVid');
+let introVidGuard = 0;
+function lockIntroNext(on) { const b = $('introNext'); b.disabled = on; b.style.setProperty('--p', '0%'); }
+function introVidDone() {
+  clearTimeout(introVidGuard);
+  if (introPage !== 1) return;
+  $('intro').classList.remove('vidfull'); lockIntroNext(false);
+  if (!introVid.hidden && !introVid.error) { introVid.loop = true; introVid.play().catch(() => {}); }
+}
+introVid.addEventListener('timeupdate', () => {
+  if ($('introNext').disabled && introVid.duration) $('introNext').style.setProperty('--p', `${Math.min(100, (introVid.currentTime / introVid.duration) * 100).toFixed(1)}%`);
+});
+introVid.addEventListener('ended', introVidDone);
+introVid.addEventListener('error', introVidDone);
 let introPage = 0;
 const INTRO = [['g1t', 'g1'], ['g2t', 'g2'], ['g3t', 'g3'], ['g4t', 'g4'], ['g5t', 'g5']];
 function drawIntro(page) {
@@ -2208,12 +2221,19 @@ function showIntro(page) {
   $('introText').textContent = t(INTRO[page][1]);
   $('introLangRow').hidden = page !== 0;
   $('introProfile').hidden = page !== 4;
-  // page 2 (Place the phone): the turn-sideways clip, the woman version for every new user
+  // page 2 (Place the phone): the turn-sideways clip (the woman version, for every new user) plays once on
+  // the whole screen; Next stays locked until it ends, then the clip settles into the card and loops
   const vidPage = page === 1 && !introVid.error;
   introArt.hidden = page === 4 || vidPage;
   introVid.hidden = !vidPage;
-  if (vidPage) { introVid.currentTime = 0; introVid.play().catch((e) => { logEvent('introVideoError', String(e)); introVid.hidden = true; introArt.hidden = false; drawIntro(1); }); }
-  else introVid.pause();
+  clearTimeout(introVidGuard);
+  if (vidPage) {
+    $('intro').classList.add('vidfull'); lockIntroNext(true);
+    introVid.loop = false; introVid.currentTime = 0;
+    introVid.play().catch((e) => { logEvent('introVideoError', String(e)); introVidDone(); introVid.hidden = true; introArt.hidden = false; drawIntro(1); });
+    introVidGuard = setTimeout(introVidDone, 15000); // never keep someone stuck if the clip stalls
+  } else { introVid.pause(); $('intro').classList.remove('vidfull'); lockIntroNext(false); }
+  $('introSkip').hidden = page !== 0; $('introPrev').hidden = page === 0; $('introSkipTop').hidden = page === 0 || page === INTRO.length - 1;
   $('introText').style.flex = page === 4 ? 'none' : '';
   $('introNext').textContent = t(page === INTRO.length - 1 ? 'getStarted' : 'next');
   const dotsEl = $('introDots');
@@ -2230,7 +2250,7 @@ guidePhoto.addEventListener('load', () => { if (!$('intro').hidden && introPage 
 for (const [from, to] of [['introWeight', 'weight'], ['introHeight', 'height']]) {
   $(from).addEventListener('input', () => { $(to).value = $(from).value; store.set(to, $(to).value); renderProfile(); });
 }
-function closeIntro() { introVid.pause(); $('intro').hidden = true; store.set('introSeen', true); if (!store.get('healthSeen', false)) openHealth(); }
+function closeIntro() { introVid.pause(); clearTimeout(introVidGuard); $('intro').classList.remove('vidfull'); lockIntroNext(false); $('intro').hidden = true; store.set('introSeen', true); if (!store.get('healthSeen', false)) openHealth(); }
 
 // ---------- health and safety notice ----------
 function openHealth() { $('health').hidden = false; $('health').scrollTop = 0; }
@@ -2238,6 +2258,8 @@ $('healthOk').addEventListener('click', () => { $('health').hidden = true; store
 $('healthBtn').addEventListener('click', openHealth);
 $('introNext').addEventListener('click', () => (introPage === INTRO.length - 1 ? closeIntro() : showIntro(introPage + 1)));
 $('introSkip').addEventListener('click', closeIntro);
+$('introSkipTop').addEventListener('click', closeIntro);
+$('introPrev').addEventListener('click', () => { if (introPage > 0) showIntro(introPage - 1); });
 $('introLang').addEventListener('change', () => { lang = $('introLang').value; $('lang').value = lang; store.set('lang', lang); applyLang(); showIntro(introPage); });
 $('howTo').addEventListener('click', openIntro);
 
