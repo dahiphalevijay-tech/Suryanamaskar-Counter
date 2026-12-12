@@ -745,7 +745,7 @@ function rejectText(r) {
   return t('whyMissed').replace('{list}', list);
 }
 const STAGE_VOICE = { far: 'vFar', near: 'vNear', fwd: 'vFwd', bwd: 'vBwd', stand: 'vStand', turn: 'vTurn', lost: 'vLost' };
-const voiceState = { stage: '', stageAt: 0, target: 0, importantAt: 0, calibSeq: 0, pend: '', pendAt: 0, chantWait: null, prayerOk: false, chantN: null, chantAt: 0, chantMoved: false };
+const voiceState = { stage: '', stageAt: 0, target: 0, importantAt: 0, calibSeq: 0, beginAt: 0, pend: '', pendAt: 0, chantWait: null, prayerOk: false, chantN: null, chantAt: 0, chantMoved: false };
 
 function showError(msg) { const e = $('error'); e.textContent = msg; e.hidden = !msg; }
 // camera refused with "don't ask again": Android won't ask any more, so offer the app's settings page
@@ -1461,14 +1461,21 @@ function loop(now) {
   }
 
   // ----- voice guidance -----
-  const tracking = out.calibrated && out.visible && out.stage !== 'turn';
-  if (out.calibSeq !== voiceState.calibSeq && out.calibrated) {
+  // "Begin" waits until the person stands side-on: measuring can finish while they are turning to face
+  // the phone (the side-on/facing judgement needs a moment), and "Begin" followed at once by "Stand
+  // sideways" confuses (log of 12 Dec). So it is said 0.7 s after measuring, once they are not facing.
+  if (out.calibSeq !== voiceState.calibSeq && out.calibrated && !voiceState.beginAt) voiceState.beginAt = now;
+  if (voiceState.beginAt && (!out.calibrated || out.calibSeq === voiceState.calibSeq)) voiceState.beginAt = 0;
+  if (voiceState.beginAt && now - voiceState.beginAt >= 700 && out.stage !== 'turn' && out.visible) {
+    voiceState.beginAt = 0;
     voiceState.calibSeq = out.calibSeq;
     // a fresh start (also each new set): the round begins again in prayer pose
     voiceState.stage = 'ok'; voiceState.target = 0; voiceState.prayerOk = false;
     say(t('begin'), true); voiceState.importantAt = now; voiceState.afterImportant = true;
     if ($('mantra').checked) chantSoon(sessionCount, lm);
   }
+  // pose lines and the rest only once "Begin" has been said for this measuring
+  const tracking = out.calibrated && out.visible && out.stage !== 'turn' && !voiceState.beginAt && out.calibSeq === voiceState.calibSeq;
   if (!tracking) {
     // walked off or turned away after the mantra: that round was not done, the name is said again
     if ((out.stage === 'lost' || out.stage === 'turn') && voiceState.chantN === sessionCount && now - voiceState.chantAt > 3000) voiceState.chantMoved = true;
