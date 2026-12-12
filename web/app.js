@@ -1942,7 +1942,9 @@ $('restoreFile').addEventListener('change', async () => {
   if (file.size <= 5e6) { try { data = JSON.parse(await file.text()); } catch { /* not a progress file */ } }
   // a file saved for another family member is only mixed in after a second tap
   const from = data && typeof data.person === 'string' ? data.person : '';
-  if (from && from !== personName(who) && pendingRestore !== data) {
+  // an unnamed person is saved as "Me" in the app's language at the time: any language's word counts as the same
+  const same = from === personName(who) || (!people.find((x) => x.id === who).name && Object.values(STR).some((L) => L.me === from));
+  if (from && !same && pendingRestore !== data) {
     pendingRestore = data;
     fileMsg(t('restoreOther').replace('{from}', from).replace('{to}', personName(who)));
     $('restoreAnyway').hidden = false;
@@ -1972,7 +1974,7 @@ function restoreData(data) {
   const p = data.plan;
   if (!store.get('plan', null) && p && [12, 24, 54, 108].includes(p.goal) && Number.isFinite(p.target) && p.target >= 3 && p.target <= p.goal
     && /^\d{4}-\d{2}-\d{2}$/.test(p.since) && /^\d{4}-\d{2}-\d{2}$/.test(p.lastEval)) {
-    store.set('plan', { goal: p.goal, target: Math.floor(p.target), since: p.since, lastEval: p.lastEval });
+    store.set('plan', { goal: p.goal, target: Math.floor(p.target), since: p.since, lastEval: p.lastEval, need: p.need === 3 ? 3 : 2 });
     $('planGoal').value = String(p.goal);
   }
   newMilestones();
