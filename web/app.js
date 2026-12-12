@@ -589,6 +589,7 @@ let noticeUntil = 0;
 let sess = null;
 let mirror = true;
 let lastSeenAt = 0, lastLoopAt = 0;
+let bodyAt = 0, setupHist = [];   // while setting up: when the whole body was last seen, and the recent setup stages
 const coach = new FormCoach();
 let tipQueued = '';
 let lastActiveAt = 0;
@@ -867,7 +868,7 @@ async function start() {
     dayStart: store.get('days', {})[dayKey()] || 0 };
   coach.reset();
   Object.assign(voiceState, { stage: '', stageAt: 0, target: 0, importantAt: 0, calibSeq: 0, pend: '', pendAt: 0, chantWait: null, prayerOk: false, chantN: null, chantAt: 0, chantMoved: false });
-  startedAt = lastSeenAt = lastActiveAt = performance.now(); lastLoopAt = 0; nearSince = 0;
+  startedAt = lastSeenAt = lastActiveAt = bodyAt = performance.now(); lastLoopAt = 0; nearSince = 0; setupHist = [];
   lastStep = 0;
   followed = null;
   finishAt = 0; waitSaidAt = 0;
@@ -1462,16 +1463,31 @@ function loop(now) {
   if (!tracking) {
     // walked off or turned away after the mantra: that round was not done, the name is said again
     if ((out.stage === 'lost' || out.stage === 'turn') && voiceState.chantN === sessionCount && now - voiceState.chantAt > 3000) voiceState.chantMoved = true;
-    const key = STAGE_VOICE[out.stage];
-    const every = out.stage === 'lost' ? 20000 : 8000;
-    const settled = out.stage !== 'lost' || now - lastSeenAt > 4000;
+    let stage = out.stage;
+    // Setting up (before counting starts): a hand or leg in view is not the whole body, so "I cannot see
+    // your whole body" is said 3 s after the body was last seen in full, and every 15 s after that.
+    const setup = !out.calibrated;
+    if (setup && STAGE_VOICE[stage]) {
+      setupHist.push([now, stage]);
+      while (setupHist.length && now - setupHist[0][0] > 3000) setupHist.shift();
+      // the readings keep switching (lost, stand, far…) so none lasts long enough to be said: after 6 s of
+      // silence the one seen most in the last 3 s is said
+      if (now - Math.max(voiceState.stageAt, startedAt) >= 6000 && now - voiceState.pendAt < 1500) {
+        const n = {}; for (const [, st] of setupHist) n[st] = (n[st] || 0) + 1;
+        const most = Object.keys(n).sort((a, b) => n[b] - n[a])[0];
+        if (most) { stage = most; voiceState.pend = most; voiceState.pendAt = now - 1500; }
+      }
+    }
+    const key = STAGE_VOICE[stage];
+    const every = stage === 'lost' ? (setup ? 15000 : 20000) : 8000;
+    const settled = stage !== 'lost' || (setup ? now - bodyAt > 3000 : now - lastSeenAt > 4000);
     // a setup line is spoken only when its stage has lasted 1.5 s, and a different line no sooner than
     // 4 s after the last one, so someone standing at the edge of a limit doesn't hear two lines flip back and forth
-    if (out.stage !== voiceState.pend) { voiceState.pend = out.stage; voiceState.pendAt = now; }
+    if (stage !== voiceState.pend) { voiceState.pend = stage; voiceState.pendAt = now; }
     const stable = now - voiceState.pendAt >= 1500;
-    const changed = voiceState.stage !== out.stage && now - voiceState.stageAt >= 4000;
+    const changed = voiceState.stage !== stage && now - voiceState.stageAt >= 4000;
     if (key && settled && stable && (changed || now - voiceState.stageAt > every)) {
-      voiceState.stage = out.stage; voiceState.stageAt = now; voiceState.target = 0;
+      voiceState.stage = stage; voiceState.stageAt = now; voiceState.target = 0;
       say(t(key), true);
     }
   } else {
@@ -1513,7 +1529,7 @@ function loop(now) {
   }
 
   // ----- hands-free finish -----
-  if (out.visible) lastSeenAt = now;
+  if (out.visible) lastSeenAt = bodyAt = now;
   if (out.step !== lastStep || out.counted) { lastStep = out.step; lastActiveAt = now; }
   // Someone close to the phone (only a leg or a hand in view, e.g. turning the volume up) is still
   // here: the session does not end while any part of a body is seen, for up to 3 minutes at a time.
@@ -1607,7 +1623,7 @@ async function comeBack() {
   if (away > AWAY_LIMIT) { stop(false); return; }
   resuming = true;
   // time to get back on the mat before "walked away" can finish the practice
-  lastSeenAt = lastActiveAt = now; graceUntil = now + 30000;
+  lastSeenAt = lastActiveAt = bodyAt = now; graceUntil = now + 30000;
   // the app can be paused again while the camera reopens: then this stream must not stay on
   const stillHere = () => running && !awayAt;
   try {
