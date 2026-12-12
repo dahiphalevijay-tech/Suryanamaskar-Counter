@@ -2157,7 +2157,7 @@ function lockIntroNext(on) { const b = $('introNext'); b.disabled = on; b.style.
 function introVidDone() {
   clearTimeout(introVidGuard);
   if (introPage !== 1) return;
-  $('intro').classList.remove('vidfull'); lockIntroNext(false);
+  lockIntroNext(false);
   if (!introVid.hidden && !introVid.error) { introVid.loop = true; introVid.play().catch(() => {}); }
 }
 introVid.addEventListener('timeupdate', () => {
@@ -2221,19 +2221,19 @@ function showIntro(page) {
   $('introText').textContent = t(INTRO[page][1]);
   $('introLangRow').hidden = page !== 0;
   $('introProfile').hidden = page !== 4;
-  // page 2 (Place the phone): the turn-sideways clip (the woman version, for every new user) plays once on
-  // the whole screen; Next stays locked until it ends, then the clip settles into the card and loops
+  // page 2 (Place the phone) cannot be skipped: the turn-sideways clip (the woman version, for every new
+  // user) plays once in the card with Next locked until it ends, then loops
   const vidPage = page === 1 && !introVid.error;
   introArt.hidden = page === 4 || vidPage;
   introVid.hidden = !vidPage;
   clearTimeout(introVidGuard);
   if (vidPage) {
-    $('intro').classList.add('vidfull'); lockIntroNext(true);
+    lockIntroNext(true);
     introVid.loop = false; introVid.currentTime = 0;
     introVid.play().catch((e) => { logEvent('introVideoError', String(e)); introVidDone(); introVid.hidden = true; introArt.hidden = false; drawIntro(1); });
     introVidGuard = setTimeout(introVidDone, 15000); // never keep someone stuck if the clip stalls
-  } else { introVid.pause(); $('intro').classList.remove('vidfull'); lockIntroNext(false); }
-  $('introSkip').hidden = page !== 0; $('introPrev').hidden = page === 0; $('introSkipTop').hidden = page === 0 || page === INTRO.length - 1;
+  } else { introVid.pause(); lockIntroNext(false); }
+  $('introSkip').hidden = page !== 0; $('introPrev').hidden = page === 0; $('introSkipTop').hidden = page <= 1 || page === INTRO.length - 1;
   $('introText').style.flex = page === 4 ? 'none' : '';
   $('introNext').textContent = t(page === INTRO.length - 1 ? 'getStarted' : 'next');
   const dotsEl = $('introDots');
@@ -2250,14 +2250,14 @@ guidePhoto.addEventListener('load', () => { if (!$('intro').hidden && introPage 
 for (const [from, to] of [['introWeight', 'weight'], ['introHeight', 'height']]) {
   $(from).addEventListener('input', () => { $(to).value = $(from).value; store.set(to, $(to).value); renderProfile(); });
 }
-function closeIntro() { introVid.pause(); clearTimeout(introVidGuard); $('intro').classList.remove('vidfull'); lockIntroNext(false); $('intro').hidden = true; store.set('introSeen', true); if (!store.get('healthSeen', false)) openHealth(); }
+function closeIntro() { introVid.pause(); clearTimeout(introVidGuard); lockIntroNext(false); $('intro').hidden = true; store.set('introSeen', true); if (!store.get('healthSeen', false)) openHealth(); }
 
 // ---------- health and safety notice ----------
 function openHealth() { $('health').hidden = false; $('health').scrollTop = 0; }
 $('healthOk').addEventListener('click', () => { $('health').hidden = true; store.set('healthSeen', true); });
 $('healthBtn').addEventListener('click', openHealth);
 $('introNext').addEventListener('click', () => (introPage === INTRO.length - 1 ? closeIntro() : showIntro(introPage + 1)));
-$('introSkip').addEventListener('click', closeIntro);
+$('introSkip').addEventListener('click', () => showIntro(1)); // never past 'Place the phone'
 $('introSkipTop').addEventListener('click', closeIntro);
 $('introPrev').addEventListener('click', () => { if (introPage > 0) showIntro(introPage - 1); });
 $('introLang').addEventListener('change', () => { lang = $('introLang').value; $('lang').value = lang; store.set('lang', lang); applyLang(); showIntro(introPage); });
