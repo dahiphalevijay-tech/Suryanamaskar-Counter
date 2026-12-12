@@ -1315,14 +1315,23 @@ const turnVid = $('turnVid');
 // the woman or the man turns, as chosen for this person in Profile (the same choice as the share card)
 function setTurnVideo() {
   const src = $('cardPic').value === 'woman' ? './video/turn-sideways-woman.mp4' : './video/turn-sideways.mp4';
-  if (turnVid.getAttribute('src') !== src) { turnVid.setAttribute('src', src); turnVid.load(); }
+  if (turnVid.getAttribute('src') !== src) { turnVidOk = false; turnVid.setAttribute('src', src); turnVid.load(); }
 }
-let turnSince = 0, notTurnSince = 0;
+// Whether the video file is there: known once it has loaded. A phone unloads a hidden, paused video, so
+// after the first showing readyState drops back; that must not stop the second showing (log of 12 Dec).
+let turnSince = 0, notTurnSince = 0, turnVidOk = turnVid.readyState >= 2;
+turnVid.addEventListener('loadeddata', () => { turnVidOk = true; });
+turnVid.addEventListener('error', () => { turnVidOk = false; });
 function turnVideo(facing, now) {
   if (facing) { notTurnSince = 0; if (!turnSince) turnSince = now; } else { turnSince = 0; if (!notTurnSince) notTurnSince = now; }
-  const ready = turnVid.readyState >= 2 && !turnVid.error;   // no video file yet: only the spoken and written hint
+  const ready = turnVidOk || (turnVid.readyState >= 2 && !turnVid.error);
   const show = ready && (turnVid.hidden ? facing && now - turnSince > 2500 : !(notTurnSince && now - notTurnSince > 1000));
-  if (show && turnVid.hidden) { turnVid.hidden = false; turnVid.currentTime = 0; turnVid.play().catch(() => {}); logEvent('turnVideo', 1); }
+  if (show && turnVid.hidden) {
+    turnVid.hidden = false;
+    if (turnVid.readyState < 2) turnVid.load(); else turnVid.currentTime = 0;
+    turnVid.play().catch((e) => logEvent('turnVideoError', String(e)));
+    logEvent('turnVideo', 1);
+  }
   else if (!show && !turnVid.hidden) { turnVid.hidden = true; turnVid.pause(); }
 }
 function setCount(n) {
