@@ -1311,6 +1311,11 @@ $('restBox').addEventListener('click', () => { if (sets && sets.restUntil) sets.
 // Standing facing the phone: after a few seconds a short video shows how to turn side-on, over the
 // camera picture. The camera keeps watching, and the video goes away once the person has turned.
 const turnVid = $('turnVid');
+// the woman or the man turns, as chosen for this person in Profile (the same choice as the share card)
+function setTurnVideo() {
+  const src = $('cardPic').value === 'woman' ? './video/turn-sideways-woman.mp4' : './video/turn-sideways.mp4';
+  if (turnVid.getAttribute('src') !== src) { turnVid.setAttribute('src', src); turnVid.load(); }
+}
 let turnSince = 0, notTurnSince = 0;
 function turnVideo(facing, now) {
   if (facing) { notTurnSince = 0; if (!turnSince) turnSince = now; } else { turnSince = 0; if (!notTurnSince) notTurnSince = now; }
@@ -1718,8 +1723,8 @@ for (const id of SELECTS) {
   $(id).addEventListener('change', () => store.set(id, $(id).value));
 }
 $('lens').addEventListener('change', () => store.set('lens', $('lens').value));
-setCardPhoto($('cardPic').value);
-$('cardPic').addEventListener('change', () => setCardPhoto($('cardPic').value));
+setCardPhoto($('cardPic').value); setTurnVideo();
+$('cardPic').addEventListener('change', () => { setCardPhoto($('cardPic').value); setTurnVideo(); });
 showRestShort();
 const showMantraWhen = () => { $('mantraWhenRow').hidden = !$('mantra').checked; };
 $('mantra').addEventListener('change', showMantraWhen); showMantraWhen();
