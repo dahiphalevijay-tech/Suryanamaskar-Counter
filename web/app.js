@@ -25,7 +25,7 @@ const put = (el, text) => { if (el.textContent !== text) el.textContent = text; 
 // Family members on one phone: each person has their own progress, weight, plan and practice choices.
 // The first person keeps the plain keys (so nothing moves for existing users); others get "p<id>." in front.
 const PER_PERSON = new Set(['days', 'sessions', 'plan', 'draft', 'weight', 'height', 'lastBackup', 'backupSnooze',
-  'milestones', 'health', 'target', 'sets', 'setRounds', 'setRest', 'cardPic']);
+  'milestones', 'health', 'target', 'sets', 'setRounds', 'setRest', 'cardPic', 'rathPick']);
 // Saved data is never thrown away: a value that cannot be read is copied aside before anything else is
 // written in its place, and a full storage is reported instead of failing silently.
 const raw = {
@@ -197,7 +197,10 @@ function planToday(days = store.get('days', {})) {
   if (!plan) return null;
   const next = evaluatePlan(plan, days, dayKey());
   if (next !== plan) { plan = next; store.set('plan', plan); }
-  return todayPlan(plan, days, dayKey());
+  const p = todayPlan(plan, days, dayKey());
+  // Rath Saptami: the 108 challenge, picked on its card, is today's plan instead
+  if (store.get('rathPick', '') === dayKey()) return { ...p, target: 108, rest: false, remaining: Math.max(0, 108 - p.done) };
+  return p;
 }
 // The target is for the whole day, as the sun on the home screen shows: what is left after today's rounds so far.
 function targetLeft(days = store.get('days', {})) {
@@ -325,15 +328,18 @@ function renderRath(days, today) {
     $('rathFill').style.width = `${Math.min(100, (best / 108) * 100)}%`;
   } else {
     $('rathTitle').textContent = today >= 108 ? t('rathDone') : t('rathToday');
-    $('rathSub').textContent = today >= 108 ? t('rathDoneSub') : t('rathTodaySub').replace('{n}', today) + (Number($('target').value) === 108 ? '' : ` · ${t('rathSet')}`);
+    $('rathSub').textContent = today >= 108 ? t('rathDoneSub') : t('rathTodaySub').replace('{n}', today) + (rathIsTarget() ? '' : ` · ${t('rathSet')}`);
     $('rathFill').style.width = `${Math.min(100, (today / 108) * 100)}%`;
   }
 }
+// 108 is today's target: the plain target, or (with a daily plan on) the plan for today
+const rathIsTarget = () => { const p = planToday(); return p ? p.target === 108 : Number($('target').value) === 108; };
 $('rathCard').addEventListener('click', () => {
   const r = nextRath();
-  if (!r || r.daysTo !== 0 || Number($('target').value) === 108) return;
-  $('target').value = '108'; $('target').dispatchEvent(new Event('change'));
-  renderProgress();
+  if (!r || r.daysTo !== 0 || rathIsTarget()) return;
+  if (store.get('plan', null)) store.set('rathPick', dayKey());
+  else { $('target').value = '108'; $('target').dispatchEvent(new Event('change')); }
+  renderProgress(); syncReminder();
 });
 
 // ---------- tabs ----------
