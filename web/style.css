@@ -69,7 +69,7 @@ input[type=text] { font:inherit; width:160px; padding:8px 10px; border-radius:10
 .insights dd.wide, .insights dt.wide { grid-column:1 / -1; text-align:left; }
 .done-title { text-align:center; font-size:22px; font-weight:700; color:var(--sun-ink); margin:6px 0 0; }
 .wide-btn { width:100%; margin-top:14px; }
-#intro { position:fixed; inset:0; z-index:10; background:var(--bg); display:flex; flex-direction:column; padding:50px 20px calc(18px + env(safe-area-inset-bottom)); overflow-y:auto; }
+#intro { position:fixed; inset:0; z-index:12; background:var(--bg); display:flex; flex-direction:column; padding:50px 20px calc(18px + env(safe-area-inset-bottom)); overflow-y:auto; }
 #intro[hidden] { display:none; }
 #introArt { width:100%; max-width:440px; height:auto; margin:6px auto 4px; }
 #introVid { display:block; width:100%; max-width:440px; aspect-ratio:854/480; object-fit:cover; border-radius:20px; margin:6px auto 4px; background:#000; }
@@ -347,3 +347,10 @@ body.in-settings > main, body.in-settings > header, body.in-settings > nav { vis
 .guided .pose-name em.br-hold { background:var(--line); color:var(--muted); }
 #gStart { width:100%; margin-top:12px; }
 #gDone { display:flex; flex-direction:column; gap:4px; margin-top:12px; }
+
+/* the phone's back button during practice asks before finishing */
+#quitAsk { position:fixed; inset:0; z-index:30; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; padding:24px; }
+#quitAsk[hidden] { display:none; }
+#quitAsk .quit-card { background:var(--bg); color:var(--ink); border-radius:20px; padding:22px 20px 18px; width:100%; max-width:380px; box-shadow:0 10px 40px rgba(0,0,0,.35); }
+#quitAsk h2 { color:var(--sun-ink); font-size:22px; font-weight:700; margin:0 0 8px; text-align:center; }
+#quitAsk p { text-align:center; margin:0 0 16px; font-size:17px; }

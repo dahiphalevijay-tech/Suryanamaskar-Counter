@@ -548,14 +548,14 @@ function gFinish() {
   drawFigure(wctx, POSES[0], $('gAnim').width, $('gAnim').height, '#2BA8A3'); gShow(0);
 }
 function openGuided() {
-  $('guided').hidden = false; setBackWanted(true);
+  $('guided').hidden = false; syncBack();
   $('gSetup').hidden = false; $('gRun').hidden = true; $('gDone').hidden = true;
   G.round = 0; gShow(0);
   drawFigure(wctx, POSES[0], $('gAnim').width, $('gAnim').height, '#2BA8A3');
 }
 function closeGuided() {
   if (G.on) { G.on = false; cancelAnimationFrame(G.raf); gEndVoice(); awake(false); }
-  $('guided').hidden = true; setBackWanted(false);
+  $('guided').hidden = true; syncBack();
   startAnim();
 }
 $('guidedOpen').addEventListener('click', openGuided);
@@ -892,7 +892,7 @@ async function start() {
   $('guidePanel').hidden = true;
   $('count').textContent = '0';
   $('idle').hidden = true; $('live').hidden = false;
-  running = true; awake(true);
+  running = true; awake(true); syncBack();
   $('gear').hidden = true;            // settings cannot open during practice, so the icon goes away
   requestAnimationFrame(loop);
 }
@@ -928,7 +928,7 @@ async function listLenses() {
 function stop(spoken = false) {
   if (!running) return;
   const endedByPlan = finishAt > 0;
-  running = false; awake(false);
+  running = false; awake(false); $('quitAsk').hidden = true; syncBack();
   turnVid.hidden = true; turnVid.pause(); turnSince = 0;
   $('gear').hidden = false;
   awayAt = 0;
@@ -1912,7 +1912,7 @@ function openSettings(focusId) {
   $('settings').hidden = false;
   document.body.classList.add('in-settings');   // the page behind is not drawn while Settings covers it
   $('settings').scrollTop = 0;
-  setBackWanted(true);
+  syncBack();
   // the sections start folded; a shortcut to one setting opens its section
   document.querySelectorAll('#settings details.group').forEach((d) => { d.open = !!focusId && d.contains($(focusId)); });
   if (focusId) setTimeout(() => { $(focusId).scrollIntoView({ block: 'center' }); if (focusId === 'weight') $(focusId).focus(); }, 50);
@@ -1920,12 +1920,30 @@ function openSettings(focusId) {
 function closeSettings() {
   $('settings').hidden = true;
   document.body.classList.remove('in-settings');
-  setBackWanted(false);
+  syncBack();
   startAnim();
   disarmClear();
   renderProgress(); renderLastSummary();
 }
-window.onBack = () => { if (!$('guided').hidden) { closeGuided(); return true; } if (!$('settings').hidden) { closeSettings(); return true; } return false; };
+// The phone's back button: asks before finishing a practice; in the welcome guide goes one page back
+// (on the first page it returns to Settings when the guide was opened from there; on the very first
+// launch it leaves the app as usual); closes the guided practice and Settings.
+function syncBack() {
+  const intro = !$('intro').hidden && (introPage > 0 || introFromSettings);
+  setBackWanted(running || !$('quitAsk').hidden || intro || !$('guided').hidden || !$('settings').hidden);
+}
+function askQuit() { $('quitAsk').hidden = false; syncBack(); }
+function closeQuit() { $('quitAsk').hidden = true; syncBack(); }
+$('quitNo').addEventListener('click', closeQuit);
+$('quitYes').addEventListener('click', () => { $('quitAsk').hidden = true; stop(false); syncBack(); });
+window.onBack = () => {
+  if (!$('quitAsk').hidden) { closeQuit(); return true; }
+  if (running) { askQuit(); return true; }
+  if (!$('intro').hidden) { if (introPage > 0) showIntro(introPage - 1); else closeIntro(); return true; }
+  if (!$('guided').hidden) { closeGuided(); return true; }
+  if (!$('settings').hidden) { closeSettings(); return true; }
+  return false;
+};
 $('gear').addEventListener('click', () => openSettings());
 $('settingsBack').addEventListener('click', closeSettings);
 $('planLine').addEventListener('click', () => openSettings('planRow'));
@@ -2235,7 +2253,8 @@ function showIntro(page) {
     introVid.play().catch((e) => { logEvent('introVideoError', String(e)); introVidDone(); introVid.hidden = true; introArt.hidden = false; drawIntro(1); });
     introVidGuard = setTimeout(introVidDone, 15000); // never keep someone stuck if the clip stalls
   } else { introVid.pause(); lockIntroNext(false); }
-  $('introSkip').hidden = page !== 0; $('introPrev').hidden = page === 0; $('introSkipTop').hidden = page <= 1 || page === INTRO.length - 1;
+  $('introPrev').hidden = page === 0;
+  syncBack();
   $('introText').style.flex = page === 4 ? 'none' : '';
   $('introNext').textContent = t(page === INTRO.length - 1 ? 'getStarted' : 'next');
   const dotsEl = $('introDots');
@@ -2243,7 +2262,9 @@ function showIntro(page) {
   INTRO.forEach((_, i) => { const d = document.createElement('span'); if (i === page) d.className = 'on'; dotsEl.append(d); });
   if (page !== 4) drawIntro(page);
 }
-function openIntro() {
+let introFromSettings = false;
+function openIntro(fromSettings = false) {
+  introFromSettings = fromSettings === true;
   $('introLang').value = lang;
   $('introWeight').value = $('weight').value; $('introHeight').value = $('height').value;
   $('intro').hidden = false; showIntro(0);
@@ -2252,18 +2273,16 @@ guidePhoto.addEventListener('load', () => { if (!$('intro').hidden && introPage 
 for (const [from, to] of [['introWeight', 'weight'], ['introHeight', 'height']]) {
   $(from).addEventListener('input', () => { $(to).value = $(from).value; store.set(to, $(to).value); renderProfile(); });
 }
-function closeIntro() { introVid.pause(); clearTimeout(introVidGuard); lockIntroNext(false); $('intro').hidden = true; store.set('introSeen', true); if (!store.get('healthSeen', false)) openHealth(); }
+function closeIntro() { introVid.pause(); clearTimeout(introVidGuard); lockIntroNext(false); $('intro').hidden = true; store.set('introSeen', true); syncBack(); if (!store.get('healthSeen', false)) openHealth(); }
 
 // ---------- health and safety notice ----------
 function openHealth() { $('health').hidden = false; $('health').scrollTop = 0; }
 $('healthOk').addEventListener('click', () => { $('health').hidden = true; store.set('healthSeen', true); });
 $('healthBtn').addEventListener('click', openHealth);
 $('introNext').addEventListener('click', () => (introPage === INTRO.length - 1 ? closeIntro() : showIntro(introPage + 1)));
-$('introSkip').addEventListener('click', () => showIntro(1)); // never past 'Place the phone'
-$('introSkipTop').addEventListener('click', closeIntro);
 $('introPrev').addEventListener('click', () => { if (introPage > 0) showIntro(introPage - 1); });
 $('introLang').addEventListener('change', () => { lang = $('introLang').value; $('lang').value = lang; store.set('lang', lang); applyLang(); showIntro(introPage); });
-$('howTo').addEventListener('click', openIntro);
+$('howTo').addEventListener('click', () => openIntro(true));
 
 recoverDraft();
 newMilestones();

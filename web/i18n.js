@@ -1,5 +1,6 @@
 export const STR = {
   en: {
+    quitTitle: 'Finish practice?', quitText: 'The rounds you have done so far will be saved.', quitNo: 'Keep practising', quitYes: 'Finish',
     gProfile: 'Profile', gPractice: 'Practice', gCamera: 'Camera', gApp: 'App', gData: 'Your data', gHelp: 'Help', back: 'Back',
     healthy: 'Healthy weight for your height: {a}–{b} kg (BMI 18.5–24.9).',
     planSuggest: 'Suggested for you: build up to {n} a day.', planSuggestSlow: 'Suggested for you: build up to {n} a day, rising more slowly.',
@@ -85,6 +86,7 @@ export const STR = {
     notCounted: 'Not counted: steps were missed',
   },
   mr: {
+    quitTitle: 'सराव संपवायचा?', quitText: 'आतापर्यंत केलेल्या फेऱ्या जतन केल्या जातील.', quitNo: 'सराव सुरू ठेवा', quitYes: 'संपवा',
     gProfile: 'प्रोफाइल', gPractice: 'सराव', gCamera: 'कॅमेरा', gApp: 'अ‍ॅप', gData: 'तुमचा डेटा', gHelp: 'मदत', back: 'मागे',
     healthy: 'तुमच्या उंचीसाठी योग्य वजन: {a}–{b} किलो (बीएमआय १८.५–२४.९).',
     planSuggest: 'तुमच्यासाठी सुचवलेले: रोज {n} पर्यंत वाढवा.', planSuggestSlow: 'तुमच्यासाठी सुचवलेले: रोज {n} पर्यंत, हळूहळू वाढवा.',
@@ -170,6 +172,7 @@ export const STR = {
     notCounted: 'मोजले नाही: काही आसने सुटली',
   },
   hi: {
+    quitTitle: 'अभ्यास समाप्त करें?', quitText: 'अब तक किए गए चक्र सहेज लिए जाएँगे.', quitNo: 'अभ्यास जारी रखें', quitYes: 'समाप्त करें',
     gProfile: 'प्रोफ़ाइल', gPractice: 'अभ्यास', gCamera: 'कैमरा', gApp: 'ऐप', gData: 'आपका डेटा', gHelp: 'मदद', back: 'वापस',
     healthy: 'आपकी लंबाई के लिए स्वस्थ वज़न: {a}–{b} किलो (बीएमआई 18.5–24.9).',
     planSuggest: 'आपके लिए सुझाव: रोज़ {n} तक बढ़ाएँ.', planSuggestSlow: 'आपके लिए सुझाव: रोज़ {n} तक, धीरे-धीरे बढ़ाएँ.',
