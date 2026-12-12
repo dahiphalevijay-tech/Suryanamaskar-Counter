@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { startPlan, evaluatePlan, todayPlan, splitSets, suggestPlan } from '../web/plan.js';
+import { startPlan, startRath, evaluatePlan, todayPlan, splitSets, suggestPlan } from '../web/plan.js';
 import { mergeProgress, kcalSince, healthyWeight } from '../web/stats.js';
 
 function test(name, fn) { fn(); console.log('ok  ' + name); }
@@ -99,6 +99,40 @@ test('BMI only suggests a gentler start', () => {
 test('healthy weight range for a height', () => {
   assert.deepEqual(healthyWeight(178), { low: 59, high: 79 });
   assert.equal(healthyWeight(0), null);
+});
+test('Rath Saptami: a straight line to 108 a week before, an easier week, 108 on the day', () => {
+  const k = (s) => s;   // full keys
+  const days = {};
+  // practising every day exactly the plan: the line is followed
+  let p = startRath({ goal: 24, target: 24, since: '2026-12-10', lastEval: '2026-12-12', need: 2 }, days, '2026-12-12', '2027-02-13');
+  assert.equal(p.goal, 108); assert.equal(p.rath.from, 24); assert.equal(p.rath.prevGoal, 24);
+  const seen = {};
+  for (let d = new Date(2026, 11, 12); ; d.setDate(d.getDate() + 1)) {
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    p = evaluatePlan(p, days, key);
+    if (!p || !p.rath) { seen.after = p; break; }
+    const tp = todayPlan(p, days, key);
+    seen[key] = tp.target; if (tp.rest) seen['rest' + key] = true;
+    days[key] = tp.target;
+  }
+  assert.equal(seen['2026-12-12'], 24, 'starts at today\'s level');
+  assert.equal(seen['2027-02-06'], 108, '108 one week before (a rehearsal)');
+  assert.equal(seen['2027-02-10'], 54, 'the last week is easier');
+  assert.equal(seen['2027-02-13'], 108, '108 on the day');
+  const ramp = Object.entries(seen).filter(([d]) => /^\d/.test(d) && d <= '2027-02-06' && !seen['rest' + d]).map(([, v]) => v);
+  for (let i = 1; i < ramp.length; i++) assert.ok(ramp[i] - ramp[i - 1] <= 12, 'no big jump between days');
+  assert.equal(seen.after.goal, 24, 'afterwards: back to the plan from before'); assert.ok(!seen.after.rath);
+  assert.equal(seen.after.target, 24);
+});
+test('Rath ramp waits after a break: at most 12 above the best day of the last week', () => {
+  const p = startRath(null, { '2026-12-11': 20 }, '2026-12-12', '2027-02-13');
+  assert.equal(p.rath.prevGoal, 0);
+  // a month later with only 30 done in the last week: the line says ~70, the cap says 42
+  assert.equal(todayPlan(p, { '2027-01-10': 30 }, '2027-01-12').target, 42);
+  // nothing done for a week: the starting level, not the line
+  assert.equal(todayPlan(p, {}, '2027-01-12').target, 20);
+  // with no plan before, the plan ends after the day
+  assert.equal(evaluatePlan({ ...p, lastEval: '2027-02-13' }, {}, '2027-02-14'), null);
 });
 console.log('all plan tests passed');
 

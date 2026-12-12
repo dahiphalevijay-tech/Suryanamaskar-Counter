@@ -52,7 +52,9 @@ try {
   assert.match(await c.evaluate(() => document.getElementById('planLine').innerText), /20/);
   const d = await open('2027-01-20T07:00:00+05:30', { plan: { goal: 24, target: 15, since: '2027-01-19', lastEval: '2027-01-20', need: 3 } });
   await d.click('#rathCard');
-  assert.deepEqual(await d.evaluate(() => JSON.parse(localStorage.getItem('plan'))), { goal: 108, target: 15, since: '2027-01-19', lastEval: '2027-01-20', need: 3 }, 'a plan keeps its level, its goal becomes 108');
+  const dp = await d.evaluate(() => JSON.parse(localStorage.getItem('plan')));
+  assert.deepEqual(dp.rath, { day: '2027-02-13', from: 15, start: '2027-01-20', prevGoal: 24 }, 'the climb starts from the plan\'s level');
+  assert.equal(dp.goal, 108);
   assert.deepEqual([...p.errs, ...q.errs, ...c.errs, ...d.errs], []);
   console.log('ok - Rath Saptami: before the day the plan climbs to 108; on the day 108 is the target');
 } catch (e) { failed = true; console.error('FAIL', e && e.message ? e.message : e); }

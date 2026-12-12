@@ -12,7 +12,7 @@ const sunrisePhoto = new Image();
 const setCardPhoto = (v) => { sunrisePhoto.src = v === 'woman' ? './img/share-prayer-woman.jpg' : './img/share-prayer.jpg'; };
 const guidePhoto = new Image(); guidePhoto.src = './img/guide.jpg';
 import { dayKey, kcalFor, bmi, summarize, kcalSince, mergeProgress, healthyWeight, currentStreakOf, bestStreak, monthDays, nextRath, rathBest, weekSummary } from './stats.js';
-import { startPlan, evaluatePlan, todayPlan, splitSets, suggestPlan } from './plan.js';
+import { startPlan, startRath, evaluatePlan, todayPlan, splitSets, suggestPlan } from './plan.js';
 
 // Where feedback emails go. The Send feedback button stays hidden until this is filled in.
 const FEEDBACK_EMAIL = '';
@@ -356,7 +356,7 @@ function renderRath(days, today) {
   if (r.daysTo > 0) {
     $('rathTitle').textContent = r.daysTo === 1 ? t('rathTomorrow') : t('rathSoon').replace('{n}', r.daysTo);
     const plan = store.get('plan', null);
-    $('rathSub').textContent = `${best >= 108 ? t('rathReady') : t('rathBest').replace('{n}', best)} · ${t(plan && plan.goal === 108 ? 'rathPlanOn' : 'rathPlanTap')}`;
+    $('rathSub').textContent = `${best >= 108 ? t('rathReady') : t('rathBest').replace('{n}', best)} · ${t(plan && plan.rath ? 'rathPlanOn' : 'rathPlanTap')}`;
     $('rathFill').style.width = `${Math.min(100, (best / 108) * 100)}%`;
   } else {
     $('rathTitle').textContent = today >= 108 ? t('rathDone') : t('rathToday');
@@ -372,9 +372,9 @@ $('rathCard').addEventListener('click', () => {
   if (r.daysTo > 0) {
     // before the day: the daily plan climbs toward 108, so the body is ready for the challenge
     const plan = store.get('plan', null);
-    if (plan && plan.goal === 108) return;
+    if (plan && plan.rath) return;
     const sug = planSuggestion();
-    store.set('plan', plan ? { ...plan, goal: 108 } : startPlan(108, store.get('days', {}), dayKey(), sug ? sug.need : 2));
+    store.set('plan', startRath(plan, store.get('days', {}), dayKey(), r.day, sug ? sug.need : 2));
     $('planGoal').value = '108';
     renderProgress(); syncReminder();
     return;
@@ -928,6 +928,7 @@ function stop(spoken = false) {
   if (!running) return;
   const endedByPlan = finishAt > 0;
   running = false; awake(false);
+  turnVid.hidden = true; turnVid.pause(); turnSince = 0;
   $('gear').hidden = false;
   awayAt = 0;
   store.set('draft', null);           // saved properly below
@@ -1307,6 +1308,17 @@ function restTick(now) {
 }
 $('restBox').addEventListener('click', () => { if (sets && sets.restUntil) sets.restUntil = performance.now(); });
 
+// Standing facing the phone: after a few seconds a short video shows how to turn side-on, over the
+// camera picture. The camera keeps watching, and the video goes away once the person has turned.
+const turnVid = $('turnVid');
+let turnSince = 0, notTurnSince = 0;
+function turnVideo(facing, now) {
+  if (facing) { notTurnSince = 0; if (!turnSince) turnSince = now; } else { turnSince = 0; if (!notTurnSince) notTurnSince = now; }
+  const ready = turnVid.readyState >= 2 && !turnVid.error;   // no video file yet: only the spoken and written hint
+  const show = ready && (turnVid.hidden ? facing && now - turnSince > 2500 : !(notTurnSince && now - notTurnSince > 1000));
+  if (show && turnVid.hidden) { turnVid.hidden = false; turnVid.currentTime = 0; turnVid.play().catch(() => {}); logEvent('turnVideo', 1); }
+  else if (!show && !turnVid.hidden) { turnVid.hidden = true; turnVid.pause(); }
+}
 function setCount(n) {
   sessionCount = Math.max(0, n);
   counter.count = sessionCount;
@@ -1374,6 +1386,7 @@ function loop(now) {
   } catch (e) { console.error(e); }
   const out = counter.update(lm || null, now, W / H);
   logFrame(now, lm, out, W / H);
+  turnVideo(out.stage === 'turn', now);
   if (out.calibrated && lm && sess && $('formTips').checked) coach.frame(lm, out.step, W / H, counter.H);
 
   vctx.save();
