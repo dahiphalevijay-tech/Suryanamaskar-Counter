@@ -2224,7 +2224,9 @@ function showIntro(page) {
   // page 2 (Place the phone) cannot be skipped: the turn-sideways clip (the woman version, for every new
   // user) plays once in the card with Next locked until it ends, then loops
   const vidPage = page === 1 && !introVid.error;
-  introArt.hidden = page === 4 || vidPage;
+  const imgPage = page === 2 && $('introImg').naturalWidth > 0; // 'Just begin': the woman's photo
+  $('introImg').hidden = !imgPage;
+  introArt.hidden = page === 4 || vidPage || imgPage;
   introVid.hidden = !vidPage;
   clearTimeout(introVidGuard);
   if (vidPage) {
