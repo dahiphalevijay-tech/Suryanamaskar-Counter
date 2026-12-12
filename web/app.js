@@ -2151,6 +2151,7 @@ if (canRemind()) {
 // ---------- first-run guide ----------
 const introArt = $('introArt');
 const ictx = introArt.getContext('2d');
+const introVid = $('introVid');
 let introPage = 0;
 const INTRO = [['g1t', 'g1'], ['g2t', 'g2'], ['g3t', 'g3'], ['g4t', 'g4'], ['g5t', 'g5']];
 function drawIntro(page) {
@@ -2207,7 +2208,12 @@ function showIntro(page) {
   $('introText').textContent = t(INTRO[page][1]);
   $('introLangRow').hidden = page !== 0;
   $('introProfile').hidden = page !== 4;
-  introArt.hidden = page === 4;
+  // page 2 (Place the phone): the turn-sideways clip, the woman version for every new user
+  const vidPage = page === 1 && !introVid.error;
+  introArt.hidden = page === 4 || vidPage;
+  introVid.hidden = !vidPage;
+  if (vidPage) { introVid.currentTime = 0; introVid.play().catch((e) => { logEvent('introVideoError', String(e)); introVid.hidden = true; introArt.hidden = false; drawIntro(1); }); }
+  else introVid.pause();
   $('introText').style.flex = page === 4 ? 'none' : '';
   $('introNext').textContent = t(page === INTRO.length - 1 ? 'getStarted' : 'next');
   const dotsEl = $('introDots');
@@ -2224,7 +2230,7 @@ guidePhoto.addEventListener('load', () => { if (!$('intro').hidden && introPage 
 for (const [from, to] of [['introWeight', 'weight'], ['introHeight', 'height']]) {
   $(from).addEventListener('input', () => { $(to).value = $(from).value; store.set(to, $(to).value); renderProfile(); });
 }
-function closeIntro() { $('intro').hidden = true; store.set('introSeen', true); if (!store.get('healthSeen', false)) openHealth(); }
+function closeIntro() { introVid.pause(); $('intro').hidden = true; store.set('introSeen', true); if (!store.get('healthSeen', false)) openHealth(); }
 
 // ---------- health and safety notice ----------
 function openHealth() { $('health').hidden = false; $('health').scrollTop = 0; }

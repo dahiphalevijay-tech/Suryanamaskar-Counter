@@ -72,6 +72,8 @@ input[type=text] { font:inherit; width:160px; padding:8px 10px; border-radius:10
 #intro { position:fixed; inset:0; z-index:10; background:var(--bg); display:flex; flex-direction:column; padding:22px 20px calc(18px + env(safe-area-inset-bottom)); overflow-y:auto; }
 #intro[hidden] { display:none; }
 #introArt { width:100%; max-width:440px; height:auto; margin:6px auto 4px; }
+#introVid { display:block; width:100%; max-width:440px; aspect-ratio:854/480; object-fit:cover; border-radius:20px; margin:6px auto 4px; background:#000; }
+#introVid[hidden] { display:none; }
 #intro h2 { color:var(--sun-ink); font-size:24px; font-weight:700; margin:10px 0 8px; text-align:center; }
 #intro p { text-align:center; margin:0 auto; max-width:440px; font-size:17px; flex:1; }
 #introLangRow { max-width:440px; width:100%; margin:8px auto 0; }
